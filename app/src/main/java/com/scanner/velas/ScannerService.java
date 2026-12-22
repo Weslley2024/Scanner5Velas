@@ -33,7 +33,9 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.List;
 
 public class ScannerService extends Service {
     private WindowManager windowManager;
@@ -227,7 +229,3 @@ public class ScannerService extends Service {
         txtSub.setText("Sincronizado com relógio • Ligue o Auto");
         txtSub.setTextColor(Color.parseColor("#90A4AE"));
         txtSub.setTextSize(10);
-        txtSub.setGravity(Gravity.CENTER);
-
-        visorBox.addView(txtPrincipal);
-        visorBox.addView(txtSub);
