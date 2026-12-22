@@ -491,9 +491,14 @@ public class ScannerService extends Service {
         }
     }
 
-    @Override
+        @Override
     public void onDestroy() {
         escaneandoAuto = false;
         sinalTravado = false;
         if (rootView != null && windowManager != null) windowManager.removeView(rootView);
         if (virtualDisplay != null) virtualDisplay.release();
+        if (mediaProjection != null) mediaProjection.stop();
+        super.onDestroy();
+    }
+}
+
