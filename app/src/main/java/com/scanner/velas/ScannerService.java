@@ -50,7 +50,7 @@ public class ScannerService extends Service {
     private boolean escaneandoAuto = false;
     private boolean sinalTravado = false;
     private int segundosRestantes = 0;
-    private int tempoTravaAtual = 60; // Padrão M1
+    private int tempoTravaAtual = 60;
     private String modoTempo = "M1";
     private int wins = 0;
     private int losses = 0;
