@@ -78,7 +78,7 @@ public class ScannerService extends Service {
         NotificationChannel channel = new NotificationChannel("scanner_ch", "Scanner Ativo", NotificationManager.IMPORTANCE_LOW);
         getSystemService(NotificationManager.class).createNotificationChannel(channel);
         Notification notification = new Notification.Builder(this, "scanner_ch")
-                .setContentTitle("Scanner Auto Pro Ativo")
+                .setContentTitle("Scanner Turbo M1 Ativo")
                 .setSmallIcon(android.R.drawable.ic_menu_compass)
                 .build();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -107,6 +107,7 @@ public class ScannerService extends Service {
         gd.setCornerRadius(raio);
         return gd;
     }
+
     private void iniciarJanelaFlutuante() {
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
         rootView = new LinearLayout(this);
@@ -120,7 +121,7 @@ public class ScannerService extends Service {
         LinearLayout topo = new LinearLayout(this);
         topo.setOrientation(LinearLayout.HORIZONTAL);
         TextView marca = new TextView(this);
-        marca.setText("AUTO SCANNER PRO (M1)");
+        marca.setText("TURBO SCANNER + EMA9 (M1)");
         marca.setTextColor(Color.parseColor("#00E676"));
         marca.setTextSize(11);
         marca.setTypeface(null, Typeface.BOLD);
@@ -146,14 +147,14 @@ public class ScannerService extends Service {
         visorBox.setLayoutParams(visorParams);
 
         txtPrincipal = new TextView(this);
-        txtPrincipal.setText("SCANNING...");
+        txtPrincipal.setText("LENDO GRÁFICO...");
         txtPrincipal.setTextColor(Color.parseColor("#00E5FF"));
-        txtPrincipal.setTextSize(20);
+        txtPrincipal.setTextSize(22);
         txtPrincipal.setTypeface(null, Typeface.BOLD);
         txtPrincipal.setGravity(Gravity.CENTER);
 
         txtSub = new TextView(this);
-        txtSub.setText("Lendo gráfico automaticamente...");
+        txtSub.setText("Buscando gatilho rápido M1...");
         txtSub.setTextColor(Color.parseColor("#90A4AE"));
         txtSub.setTextSize(11);
         txtSub.setGravity(Gravity.CENTER);
@@ -163,7 +164,7 @@ public class ScannerService extends Service {
         painel.addView(visorBox);
 
         TextView lblForca = new TextView(this);
-        lblForca.setText("Confluência do Gatilho (%)");
+        lblForca.setText("Probabilidade do Gatilho");
         lblForca.setTextColor(Color.parseColor("#90A4AE"));
         lblForca.setTextSize(10);
         painel.addView(lblForca);
@@ -175,18 +176,18 @@ public class ScannerService extends Service {
 
         LinearLayout linha1 = new LinearLayout(this);
         linha1.setOrientation(LinearLayout.HORIZONTAL);
-        txtTrend = criarBoxInfo(linha1, "Macro: --");
-        txtLastCandle = criarBoxInfo(linha1, "Gatilho: --");
+        txtTrend = criarBoxInfo(linha1, "Fluxo: --");
+        txtLastCandle = criarBoxInfo(linha1, "EMA 9: --");
         painel.addView(linha1);
 
         LinearLayout linha2 = new LinearLayout(this);
         linha2.setOrientation(LinearLayout.HORIZONTAL);
-        txtPattern = criarBoxInfo(linha2, "Setup: --");
-        txtQuality = criarBoxInfo(linha2, "Score: 0%");
+        txtPattern = criarBoxInfo(linha2, "Gatilho: --");
+        txtQuality = criarBoxInfo(linha2, "Força: 0%");
         painel.addView(linha2);
 
         Button btnPausar = new Button(this);
-        btnPausar.setText("AUTO SCAN: ATIVO");
+        btnPausar.setText("SCAN RÁPIDO: ATIVO");
         btnPausar.setTextColor(Color.BLACK);
         btnPausar.setTextSize(11);
         btnPausar.setTypeface(null, Typeface.BOLD);
@@ -197,7 +198,7 @@ public class ScannerService extends Service {
         btnPausar.setLayoutParams(btnParams);
         btnPausar.setOnClickListener(v -> {
             escaneandoAuto = !escaneandoAuto;
-            btnPausar.setText(escaneandoAuto ? "AUTO SCAN: ATIVO" : "AUTO SCAN: PAUSADO");
+            btnPausar.setText(escaneandoAuto ? "SCAN RÁPIDO: ATIVO" : "SCAN RÁPIDO: PAUSADO");
             btnPausar.setBackground(criarCard(escaneandoAuto ? "#00E676" : "#37474F", "#263238", 14));
             btnPausar.setTextColor(escaneandoAuto ? Color.BLACK : Color.WHITE);
             if (escaneandoAuto) loopAuto();
@@ -205,6 +206,7 @@ public class ScannerService extends Service {
         painel.addView(btnPausar);
 
         rootView.addView(painel, new LinearLayout.LayoutParams(520, LinearLayout.LayoutParams.WRAP_CONTENT));
+
         int layoutFlag = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 : WindowManager.LayoutParams.TYPE_PHONE;
@@ -259,7 +261,7 @@ public class ScannerService extends Service {
     private void loopAuto() {
         if (!escaneandoAuto) return;
         capturarEAnalisar();
-        handler.postDelayed(this::loopAuto, 1200);
+        handler.postDelayed(this::loopAuto, 900);
     }
 
     private void capturarEAnalisar() {
@@ -276,15 +278,15 @@ public class ScannerService extends Service {
             Bitmap fullBitmap = Bitmap.createBitmap(screenWidth + rowPadding / pixelStride, screenHeight, Bitmap.Config.ARGB_8888);
             fullBitmap.copyPixelsFromBuffer(buffer);
 
-            // Escaneia automaticamente a região central do gráfico (sem precisar de quadrado)
-            int x = (int) (screenWidth * 0.08);
+            // Foca na área direita/central onde estão as velas atuais
+            int x = (int) (screenWidth * 0.20);
             int y = (int) (screenHeight * 0.25);
-            int w = (int) (screenWidth * 0.78);
+            int w = (int) (screenWidth * 0.65);
             int h = (int) (screenHeight * 0.45);
 
-            if (w > 50 && h > 50) {
+            if (w > 40 && h > 40) {
                 Bitmap recorte = Bitmap.createBitmap(fullBitmap, x, y, w, h);
-                analisarGraficoAmplo(recorte);
+                analisarGatilhoRapido(recorte);
                 recorte.recycle();
             }
             fullBitmap.recycle();
@@ -293,96 +295,117 @@ public class ScannerService extends Service {
         }
     }
 
-    private void analisarGraficoAmplo(Bitmap area) {
+    private void analisarGatilhoRapido(Bitmap area) {
         int largura = area.getWidth();
         int altura = area.getHeight();
-        int colunas = 15;
+        int colunas = 8; // Leitura rápida das últimas 6 a 8 velas
         int fatia = largura / colunas;
 
-        int macroVerdes = 0, macroVermelhas = 0;
-        int topoMedioInicio = 0, topoMedioFim = 0;
-        int countInicio = 0, countFim = 0;
-        int[] direcaoColuna = new int[colunas]; // 1 = Alta, -1 = Baixa, 0 = Neutra
+        int verdes = 0, vermelhas = 0;
+        int yInicio = 0, cInicio = 0, yFim = 0, cFim = 0;
+        int yVelaAtual = 0, cVelaAtual = 0;
+        int yEmaAtual = 0, cEmaAtual = 0;
+        int[] dir = new int[colunas];
 
         for (int i = 0; i < colunas; i++) {
             int pxV = 0, pxR = 0;
-            int somaY = 0, totalPx = 0;
-
-            for (int x = i * fatia + 2; x < (i + 1) * fatia - 2; x += 3) {
-                for (int y = 4; y < altura - 4; y += 3) {
+            for (int x = i * fatia + 2; x < (i + 1) * fatia - 2; x += 2) {
+                for (int y = 4; y < altura - 4; y += 2) {
                     int p = area.getPixel(x, y);
                     int r = Color.red(p), g = Color.green(p), b = Color.blue(p);
+
+                    // Vela Verde (Alta)
                     if (g > r + 35 && g > b + 35) {
-                        pxV++; somaY += y; totalPx++;
-                    } else if (r > g + 35 && r > b + 35) {
-                        pxR++; somaY += y; totalPx++;
+                        pxV++;
+                        if (i < 4) { yInicio += y; cInicio++; }
+                        if (i >= 4) { yFim += y; cFim++; }
+                        if (i >= 6) { yVelaAtual += y; cVelaAtual++; }
+                    }
+                    // Vela Vermelha (Baixa)
+                    else if (r > g + 35 && r > b + 35) {
+                        pxR++;
+                        if (i < 4) { yInicio += y; cInicio++; }
+                        if (i >= 4) { yFim += y; cFim++; }
+                        if (i >= 6) { yVelaAtual += y; cVelaAtual++; }
+                    }
+                    // Indicador EMA 9 (Linha Amarela ou Azul/Ciano)
+                    else if (i >= 5 && ((r > 180 && g > 170 && b < 110) || (b > 180 && g > 130 && r < 110))) {
+                        yEmaAtual += y;
+                        cEmaAtual++;
                     }
                 }
             }
 
             if (pxV > pxR && pxV > 8) {
-                direcaoColuna[i] = 1;
-                if (i < 10) macroVerdes++;
+                dir[i] = 1;
+                if (i >= 2) verdes++;
             } else if (pxR > pxV && pxR > 8) {
-                direcaoColuna[i] = -1;
-                if (i < 10) macroVermelhas++;
-            }
-
-            if (totalPx > 0) {
-                int yMedio = somaY / totalPx;
-                if (i < 5) { topoMedioInicio += yMedio; countInicio++; }
-                if (i >= 10) { topoMedioFim += yMedio; countFim++; }
+                dir[i] = -1;
+                if (i >= 2) vermelhas++;
             }
         }
 
-        boolean inclinacaoAlta = (countInicio > 0 && countFim > 0) && ((topoMedioFim / countFim) < (topoMedioInicio / countInicio) - 10);
-        boolean inclinacaoBaixa = (countInicio > 0 && countFim > 0) && ((topoMedioFim / countFim) > (topoMedioInicio / countInicio) + 10);
+        boolean subindo = (cInicio > 0 && cFim > 0) && ((yFim / cFim) < (yInicio / cInicio) - 5);
+        boolean caindo = (cInicio > 0 && cFim > 0) && ((yFim / cFim) > (yInicio / cInicio) + 5);
 
-        int ultima = direcaoColuna[14];
-        int penultima = direcaoColuna[13];
-        int score = 40;
+        // Confluência com EMA 9 (menor Y = mais alto na tela)
+        boolean emaAcimaPreco = false, emaAbaixoPreco = false;
+        if (cEmaAtual > 3 && cVelaAtual > 3) {
+            int mediaVela = yVelaAtual / cVelaAtual;
+            int mediaEma = yEmaAtual / cEmaAtual;
+            if (mediaVela < mediaEma - 4) emaAbaixoPreco = true; // Preço acima da EMA -> CALL
+            if (mediaVela > mediaEma + 4) emaAcimaPreco = true;  // Preço abaixo da EMA -> PUT
+        }
 
-        if (macroVerdes >= 6 && inclinacaoAlta && ultima == 1) {
-            score = 78 + (macroVerdes * 2);
-            if (penultima == -1) score += 5; // Pullback confirmado
+        int ultima = dir[7];
+        int penultima = dir[6];
+
+        // Cálculo rápido de pontuação para CALL
+        if (verdes >= 3 && (ultima == 1 || penultima == 1)) {
+            int score = 68 + (verdes * 4);
+            if (subindo) score += 6;
+            if (emaAbaixoPreco) score += 10;
             if (score > 96) score = 96;
 
             barraForca.setProgress(score);
             visorBox.setBackground(criarCard("#0D2B1D", "#00E676", 16));
-            txtPrincipal.setText("BUY (CALL) " + score + "%");
+            txtPrincipal.setText("▲ CALL (" + score + "%)");
             txtPrincipal.setTextColor(Color.parseColor("#00E676"));
-            txtSub.setText("Gatilho M1 Confirmado • Alta");
-            txtTrend.setText("Macro: Alta Forte");
-            txtLastCandle.setText(penultima == -1 ? "Gatilho: Pullback" : "Gatilho: Fluxo");
-            txtPattern.setText("Setup: Tendência +");
-            txtQuality.setText("Score: " + score + "%");
-
-        } else if (macroVermelhas >= 6 && inclinacaoBaixa && ultima == -1) {
-            score = 78 + (macroVermelhas * 2);
-            if (penultima == 1) score += 5; // Pullback confirmado
+            txtSub.setText("Entrada M1 • Compra Confirmada");
+            txtTrend.setText("Fluxo: Alta (" + verdes + "/6)");
+            txtLastCandle.setText(emaAbaixoPreco ? "EMA 9: Confirmada" : "EMA 9: Tendência");
+            txtPattern.setText(penultima == -1 ? "Gatilho: Pullback" : "Gatilho: Impulso");
+            txtQuality.setText("Força: " + score + "%");
+        }
+        // Cálculo rápido de pontuação para PUT
+        else if (vermelhas >= 3 && (ultima == -1 || penultima == -1)) {
+            int score = 68 + (vermelhas * 4);
+            if (caindo) score += 6;
+            if (emaAcimaPreco) score += 10;
             if (score > 96) score = 96;
 
             barraForca.setProgress(score);
             visorBox.setBackground(criarCard("#2B1115", "#FF5252", 16));
-            txtPrincipal.setText("SELL (PUT) " + score + "%");
+            txtPrincipal.setText("▼ PUT (" + score + "%)");
             txtPrincipal.setTextColor(Color.parseColor("#FF5252"));
-            txtSub.setText("Gatilho M1 Confirmado • Baixa");
-            txtTrend.setText("Macro: Baixa Forte");
-            txtLastCandle.setText(penultima == 1 ? "Gatilho: Pullback" : "Gatilho: Fluxo");
-            txtPattern.setText("Setup: Tendência -");
-            txtQuality.setText("Score: " + score + "%");
-
-        } else {
-            int parcial = Math.max(macroVerdes, macroVermelhas) * 6;
+            txtSub.setText("Entrada M1 • Venda Confirmada");
+            txtTrend.setText("Fluxo: Baixa (" + vermelhas + "/6)");
+            txtLastCandle.setText(emaAcimaPreco ? "EMA 9: Confirmada" : "EMA 9: Tendência");
+            txtPattern.setText(penultima == 1 ? "Gatilho: Pullback" : "Gatilho: Impulso");
+            txtQuality.setText("Força: " + score + "%");
+        }
+        // Aguardando
+        else {
+            int parcial = Math.max(verdes, vermelhas) * 14;
             barraForca.setProgress(parcial);
             visorBox.setBackground(criarCard("#1A232E", "#FFD600", 16));
-            txtPrincipal.setText("WAIT (" + parcial + "%)");
+            txtPrincipal.setText("AGUARDANDO (" + parcial + "%)");
             txtPrincipal.setTextColor(Color.parseColor("#FFD600"));
-            txtSub.setText("Aguardando confluência > 75%");
-            txtTrend.setText(inclinacaoAlta ? "Macro: Subindo" : (inclinacaoBaixa ? "Macro: Caindo" : "Macro: Lateral"));
-            txtLastCandle.setText("Gatilho: Sem filtro");
-            txtPattern.setText("Setup: Filtrando");
-            txtQuality.setText("Score: " + parcial + "%");
+            txtSub.setText("Sem direção clara nas últimas velas");
+            txtTrend.setText("Fluxo: Lateral");
+            txtLastCandle.setText(cEmaAtual > 3 ? "EMA 9: Detectada" : "EMA 9: Sem linha");
+            txtPattern.setText("Gatilho: Filtrando");
+            txtQuality.setText("Força: " + parcial + "%");
         }
     }
 
