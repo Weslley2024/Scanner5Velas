@@ -1,0 +1,12 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.scanner.velas'
+    compileSdk 34
+    defaultConfig {
+        applicationId "com.scanner.velas"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+}
