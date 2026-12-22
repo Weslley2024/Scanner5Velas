@@ -133,3 +133,161 @@ public class ScannerService extends Service {
         txtDetalhes.setTextSize(11);
         txtDetalhes.setGravity(Gravity.CENTER);
         painel.addView(txtDetalhes);
+                LinearLayout botoes = new LinearLayout(this);
+        botoes.setOrientation(LinearLayout.HORIZONTAL);
+        botoes.setGravity(Gravity.CENTER);
+
+        Button btnScan = new Button(this);
+        btnScan.setText("LER AGORA");
+        btnScan.setTextSize(11);
+        btnScan.setOnClickListener(v -> capturarEAnalisar());
+
+        Button btnAuto = new Button(this);
+        btnAuto.setText("AUTO: OFF");
+        btnAuto.setTextSize(11);
+        btnAuto.setOnClickListener(v -> {
+            escaneandoAuto = !escaneandoAuto;
+            btnAuto.setText(escaneandoAuto ? "AUTO: ON" : "AUTO: OFF");
+            if (escaneandoAuto) loopAuto();
+        });
+
+        Button btnFechar = new Button(this);
+        btnFechar.setText("X");
+        btnFechar.setTextSize(11);
+        btnFechar.setOnClickListener(v -> stopSelf());
+
+        botoes.addView(btnScan);
+        botoes.addView(btnAuto);
+        botoes.addView(btnFechar);
+        painel.addView(botoes);
+
+        rootView.addView(painel, new LinearLayout.LayoutParams(520, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        int layoutFlag = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_PHONE;
+
+        WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                layoutFlag,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT);
+        params.gravity = Gravity.TOP | Gravity.START;
+        params.x = 100;
+        params.y = 300;
+
+        painel.setOnTouchListener(new View.OnTouchListener() {
+            private int initialX, initialY;
+            private float initialTouchX, initialTouchY;
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                switch (event.getAction()) {
+                    case MotionEvent.ACTION_DOWN:
+                        initialX = params.x; initialY = params.y;
+                        initialTouchX = event.getRawX(); initialTouchY = event.getRawY();
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        params.x = initialX + (int) (event.getRawX() - initialTouchX);
+                        params.y = initialY + (int) (event.getRawY() - initialTouchY);
+                        windowManager.updateViewLayout(rootView, params);
+                        return true;
+                }
+                return false;
+            }
+        });
+
+        windowManager.addView(rootView, params);
+    }
+
+    private void loopAuto() {
+        if (!escaneandoAuto) return;
+        capturarEAnalisar();
+        handler.postDelayed(this::loopAuto, 1500);
+    }
+
+    private void capturarEAnalisar() {
+        if (imageReader == null) return;
+        Image image = imageReader.acquireLatestImage();
+        if (image == null) return;
+
+        try {
+            Image.Plane[] planes = image.getPlanes();
+            ByteBuffer buffer = planes[0].getBuffer();
+            int pixelStride = planes[0].getPixelStride();
+            int rowStride = planes[0].getRowStride();
+            int rowPadding = rowStride - pixelStride * screenWidth;
+
+            Bitmap fullBitmap = Bitmap.createBitmap(screenWidth + rowPadding / pixelStride, screenHeight, Bitmap.Config.ARGB_8888);
+            fullBitmap.copyPixelsFromBuffer(buffer);
+
+            int[] loc = new int[2];
+            caixaLeitura.getLocationOnScreen(loc);
+            int x = Math.max(0, loc[0]);
+            int y = Math.max(0, loc[1]);
+            int w = Math.min(caixaLeitura.getWidth(), fullBitmap.getWidth() - x);
+            int h = Math.min(caixaLeitura.getHeight(), fullBitmap.getHeight() - y);
+
+            if (w > 10 && h > 10) {
+                Bitmap recorte = Bitmap.createBitmap(fullBitmap, x, y, w, h);
+                analisar5Velas(recorte);
+                recorte.recycle();
+            }
+            fullBitmap.recycle();
+        } finally {
+            image.close();
+        }
+    }
+
+    private void analisar5Velas(Bitmap area) {
+        int largura = area.getWidth();
+        int altura = area.getHeight();
+        int fatia = largura / 5;
+        int verdes = 0, vermelhas = 0;
+        String ultima = "NEUTRA";
+        StringBuilder seq = new StringBuilder();
+
+        for (int i = 0; i < 5; i++) {
+            int pxV = 0, pxR = 0;
+            for (int x = i * fatia + 4; x < (i + 1) * fatia - 4; x += 2) {
+                for (int y = 4; y < altura - 4; y += 2) {
+                    int p = area.getPixel(x, y);
+                    int r = Color.red(p), g = Color.green(p), b = Color.blue(p);
+                    if (g > r + 35 && g > b + 35) pxV++;
+                    else if (r > g + 35 && r > b + 35) pxR++;
+                }
+            }
+            if (pxV > pxR && pxV > 10) {
+                verdes++; seq.append("V ");
+                if (i == 4) ultima = "ALTA";
+            } else if (pxR > pxV && pxR > 10) {
+                vermelhas++; seq.append("R ");
+                if (i == 4) ultima = "BAIXA";
+            } else {
+                seq.append("- ");
+            }
+        }
+
+        txtDetalhes.setText("Velas: " + seq.toString());
+        if (verdes >= 3 && ultima.equals("ALTA")) {
+            txtResultado.setText("CIMA (CALL) ▲");
+            txtResultado.setTextColor(Color.parseColor("#00E676"));
+        } else if (vermelhas >= 3 && ultima.equals("BAIXA")) {
+            txtResultado.setText("BAIXO (PUT) ▼");
+            txtResultado.setTextColor(Color.parseColor("#FF5252"));
+        } else {
+            txtResultado.setText("AGUARDANDO...");
+            txtResultado.setTextColor(Color.YELLOW);
+        }
+    }
+
+    @Override
+    public void onDestroy() {
+        escaneandoAuto = false;
+        if (rootView != null && windowManager != null) windowManager.removeView(rootView);
+        if (virtualDisplay != null) virtualDisplay.release();
+        if (mediaProjection != null) mediaProjection.stop();
+        super.onDestroy();
+    }
+}
+
