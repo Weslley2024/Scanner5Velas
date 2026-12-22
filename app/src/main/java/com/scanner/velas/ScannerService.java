@@ -63,9 +63,7 @@ public class ScannerService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         criarNotificacao();
-        if (rootView == null) {
-            iniciarJanelaFlutuante();
-        }
+        if (rootView == null) iniciarJanelaFlutuante();
         if (intent != null && mediaProjection == null) {
             int resultCode = intent.getIntExtra("RESULT_CODE", Activity.RESULT_CANCELED);
             Intent data = intent.getParcelableExtra("DATA");
@@ -129,7 +127,6 @@ public class ScannerService extends Service {
         painel.setBackground(criarCard("#F511161D", "#263238", 22));
         painel.setPadding(18, 14, 18, 14);
 
-        // 1. Cabeçalho
         LinearLayout topo = new LinearLayout(this);
         topo.setOrientation(LinearLayout.HORIZONTAL);
         TextView marca = new TextView(this);
@@ -148,14 +145,12 @@ public class ScannerService extends Service {
         topo.addView(btnFechar);
         painel.addView(topo);
 
-        // 2. Placar WIN / LOSS
         LinearLayout boxPlacar = new LinearLayout(this);
         boxPlacar.setOrientation(LinearLayout.HORIZONTAL);
         boxPlacar.setGravity(Gravity.CENTER_VERTICAL);
         boxPlacar.setBackground(criarCard("#1A232E", "#2E3B4E", 10));
         boxPlacar.setPadding(10, 6, 10, 6);
-        LinearLayout.LayoutParams placarParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams placarParams = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         placarParams.setMargins(0, 6, 0, 6);
         boxPlacar.setLayoutParams(placarParams);
 
@@ -168,10 +163,8 @@ public class ScannerService extends Service {
 
         Button btnWin = criarBotaoMini("+W", "#00E676", Color.BLACK);
         btnWin.setOnClickListener(v -> { wins++; atualizarPlacar(); });
-
         Button btnLoss = criarBotaoMini("+L", "#FF5252", Color.WHITE);
         btnLoss.setOnClickListener(v -> { losses++; atualizarPlacar(); });
-
         Button btnReset = criarBotaoMini("↺", "#455A64", Color.WHITE);
         btnReset.setOnClickListener(v -> { wins = 0; losses = 0; atualizarPlacar(); });
 
@@ -185,18 +178,15 @@ public class ScannerService extends Service {
         boxPlacar.addView(btnReset, lpReset);
         painel.addView(boxPlacar);
 
-        // 3. Seletor de Tempo (10s | M1 | M5)
         LinearLayout boxTempo = new LinearLayout(this);
         boxTempo.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams tempoRowLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams tempoRowLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         tempoRowLp.setMargins(0, 0, 0, 8);
         boxTempo.setLayoutParams(tempoRowLp);
 
         btn10s = criarBotaoTempo("10 SEG", false);
         btnM1 = criarBotaoTempo("M1 (1m)", true);
         btnM5 = criarBotaoTempo("M5 (5m)", false);
-
         btn10s.setOnClickListener(v -> selecionarTempo("10s", 10));
         btnM1.setOnClickListener(v -> selecionarTempo("M1", 60));
         btnM5.setOnClickListener(v -> selecionarTempo("M5", 300));
@@ -205,13 +195,11 @@ public class ScannerService extends Service {
         LinearLayout.LayoutParams lpT2 = new LinearLayout.LayoutParams(0, 62, 1f);
         lpT2.setMargins(6, 0, 6, 0);
         LinearLayout.LayoutParams lpT3 = new LinearLayout.LayoutParams(0, 62, 1f);
-
         boxTempo.addView(btn10s, lpT1);
         boxTempo.addView(btnM1, lpT2);
         boxTempo.addView(btnM5, lpT3);
         painel.addView(boxTempo);
 
-        // 4. Visor Principal
         visorBox = new LinearLayout(this);
         visorBox.setOrientation(LinearLayout.VERTICAL);
         visorBox.setGravity(Gravity.CENTER);
@@ -231,3 +219,8 @@ public class ScannerService extends Service {
         txtSub.setTextSize(10);
         txtSub.setGravity(Gravity.CENTER);
 
+        visorBox.addView(txtPrincipal);
+        visorBox.addView(txtSub);
+        painel.addView(visorBox);
+
+        barraForca = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
