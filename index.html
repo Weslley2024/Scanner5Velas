@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scanner 5 Velas Online</title>
+  <style>
+    body { background: #121212; color: #fff; font-family: sans-serif; text-align: center; padding: 15px; margin: 0; }
+    .painel { background: #1e222d; border-radius: 12px; padding: 15px; max-width: 400px; margin: auto; box-shadow: 0 4px 15px rgba(0,0,0,0.5); }
+    #sinal { font-size: 26px; font-weight: bold; margin: 15px 0; padding: 15px; border-radius: 8px; background: #2a2e39; }
+    .call { color: #00e676; border: 2px solid #00e676; }
+    .put { color: #ff5252; border: 2px solid #ff5252; }
+    button { background: #00c853; color: #fff; border: none; padding: 14px 20px; font-size: 16px; border-radius: 8px; width: 100%; font-weight: bold; margin-top: 10px; cursor: pointer; }
+    button.pip { background: #2979ff; }
+    .preview-box { position: relative; margin-top: 15px; display: inline-block; }
+    video { width: 100%; max-width: 360px; border-radius: 8px; border: 1px solid #444; }
+    .mira { position: absolute; top: 30%; left: 25%; width: 50%; height: 40%; border: 3px dashed #00e5ff; box-sizing: border-box; pointer-events: none; }
+    canvas { display: none; }
+  </style>
+</head>
+<body>
+  <div class="painel">
+    <h3>SCANNER 5 VELAS ONLINE</h3>
+    <div id="sinal">AGUARDANDO TELA...</div>
+    <div id="detalhes" style="color:#aaa; font-size:14px;">Velas: - - - - -</div>
+    <button onclick="iniciarCaptura()">1. CONECTAR TELA DA CORRETORA</button>
+    <button class="pip" onclick="ativarFlutuante()">2. ABRIR JANELA FLUTUANTE</button>
+    <div class="preview-box">
+      <video id="video" autoplay playsinline muted></video>
+      <div class="mira" id="mira"></div>
+    </div>
+    <p style="font-size:12px; color:#888;">Encaixe as últimas 5 velas dentro do quadrado azul tracejado.</p>
+  </div>
+  <canvas id="canvas" width="250" height="150"></canvas>
+  <canvas id="pipCanvas" width="300" height="150"></canvas>
+  <video id="pipVideo" autoplay muted playsinline style="display:none;"></video>
+
+  <script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const pipCanvas = document.getElementById('pipCanvas');
+    const pipCtx = pipCanvas.getContext('2d');
+    const pipVideo = document.getElementById('pipVideo');
+    let textoAtual = "AGUARDANDO...", corAtual = "#ffea00", seqAtual = "- - - - -";
+
+    async function iniciarCaptura() {
+      try {
+        const stream = await navigator.mediaDevices.getDisplayMedia({ video: { cursor: "never" }, audio: false });
+        video.srcObject = stream;
+        setInterval(analisarVelas, 1000);
+      } catch (err) {
+        alert("Seu navegador bloqueou a captura. Tente abrir este link no Kiwi Browser ou Firefox.");
+      }
+    }
+
+    function analisarVelas() {
+      if (video.readyState !== 4) return;
+      const vw = video.videoWidth, vh = video.videoHeight;
+      ctx.drawImage(video, vw * 0.25, vh * 0.30, vw * 0.50, vh * 0.40, 0, 0, 250, 150);
+      const fatia = 50;
+      let verdes = 0, vermelhas = 0, ultima = "NEUTRA", seq = [];
+
+      for (let i = 0; i < 5; i++) {
+        const imgData = ctx.getImageData(i * fatia + 4, 4, fatia - 8, 142).data;
+        let pxV = 0, pxR = 0;
+        for (let p = 0; p < imgData.length; p += 16) {
+          const r = imgData[p], g = imgData[p+1], b = imgData[p+2];
+          if (g > r + 35 && g > b + 35) pxV++;
+          else if (r > g + 35 && r > b + 35) pxR++;
+        }
+        if (pxV > pxR && pxV > 8) { verdes++; seq.push("🟢"); if (i === 4) ultima = "ALTA"; }
+        else if (pxR > pxV && pxR > 8) { vermelhas++; seq.push("🔴"); if (i === 4) ultima = "BAIXA"; }
+        else { seq.push("⚪"); }
+      }
+
+      seqAtual = seq.join(" ");
+      document.getElementById('detalhes').innerText = "Velas: " + seqAtual;
+      const elSinal = document.getElementById('sinal');
+
+      if (verdes >= 3 && ultima === "ALTA") {
+        textoAtual = "CIMA (CALL) ▲"; corAtual = "#00e676";
+        elSinal.className = "call";
+      } else if (vermelhas >= 3 && ultima === "BAIXA") {
+        textoAtual = "BAIXO (PUT) ▼"; corAtual = "#ff5252";
+        elSinal.className = "put";
+      } else {
+        textoAtual = "AGUARDANDO..."; corAtual = "#ffea00";
+        elSinal.className = "";
+      }
+      elSinal.innerText = textoAtual;
+      atualizarMiniJanela();
+    }
+
+    function atualizarMiniJanela() {
+      pipCtx.fillStyle = "#181a20";
+      pipCtx.fillRect(0, 0, 300, 150);
+      pipCtx.fillStyle = corAtual;
+      pipCtx.font = "bold 28px sans-serif";
+      pipCtx.textAlign = "center";
+      pipCtx.fillText(textoAtual, 150, 75);
+      pipCtx.fillStyle = "#ffffff";
+      pipCtx.font = "18px sans-serif";
+      pipCtx.fillText(seqAtual, 150, 115);
+    }
+
+    async function ativarFlutuante() {
+      atualizarMiniJanela();
+      pipVideo.srcObject = pipCanvas.captureStream(10);
+      await pipVideo.play();
+      if (document.pictureInPictureEnabled) {
+        await pipVideo.requestPictureInPicture();
+      } else {
+        alert("Use o modo Tela Dividida do Android para deixar o navegador e a corretora abertos juntos!");
+      }
+    }
+  </script>
+</body>
+</html>
