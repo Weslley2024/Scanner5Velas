@@ -15,18 +15,14 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
-import android.media.AudioManager;
 import android.media.Image;
 import android.media.ImageReader;
-import android.media.ToneGenerator;
 import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
-import android.os.VibrationEffect;
-import android.os.Vibrator;
 import android.util.DisplayMetrics;
 import android.util.SparseIntArray;
 import android.view.Gravity;
@@ -47,7 +43,7 @@ import java.util.Locale;
 public class ScannerService extends Service {
     private WindowManager windowManager;
     private LinearLayout rootView, visorBox;
-    private TextView txtRelogio, txtParAtual, txtMercado, txtWins, txtLosses;
+    private TextView txtRelogio, txtWins, txtLosses;
     private TextView txtPrincipal, txtSub, txtForcaValor;
     private TextView txtTrend, txtLastCandle, txtPattern, txtQuality;
     private Button btnAuto, btnScan, btn10s, btnM1, btnM5, btnPar, btnMercado;
@@ -72,8 +68,6 @@ public class ScannerService extends Service {
 
     private int wins = 0;
     private int losses = 0;
-    private float scanProgresso = 0f;
-    private ToneGenerator toneGen;
 
     @Override
     public IBinder onBind(Intent intent) { return null; }
@@ -81,10 +75,6 @@ public class ScannerService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         criarNotificacao();
-        try {
-            toneGen = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 85);
-        } catch (Exception ignored) {}
-
         if (rootView == null) {
             iniciarJanelaFlutuante();
             iniciarRelogioETrava();
@@ -111,7 +101,7 @@ public class ScannerService extends Service {
         NotificationChannel channel = new NotificationChannel("scanner_ch", "Scanner Pro Ativo", NotificationManager.IMPORTANCE_LOW);
         getSystemService(NotificationManager.class).createNotificationChannel(channel);
         Notification notification = new Notification.Builder(this, "scanner_ch")
-                .setContentTitle("Kestrel Scanner Pro • Ativo")
+                .setContentTitle("Scanner Pro • Ativo")
                 .setSmallIcon(android.R.drawable.ic_menu_compass)
                 .build();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -160,7 +150,6 @@ public class ScannerService extends Service {
         painel.setBackground(criarCard("#F20E131A", "#2A3542", 26));
         painel.setPadding(16, 14, 16, 14);
 
-        // 1. TOPO: Marca + Relógio Corretora + Fechar
         LinearLayout topo = new LinearLayout(this);
         topo.setOrientation(LinearLayout.HORIZONTAL);
         topo.setGravity(Gravity.CENTER_VERTICAL);
@@ -191,7 +180,6 @@ public class ScannerService extends Service {
         topo.addView(btnFechar);
         painel.addView(topo);
 
-        // 2. BARRA DE ATIVO: Par de Moeda + Mercado Aberto/OTC
         LinearLayout boxAtivo = new LinearLayout(this);
         boxAtivo.setOrientation(LinearLayout.HORIZONTAL);
         boxAtivo.setGravity(Gravity.CENTER_VERTICAL);
@@ -233,7 +221,6 @@ public class ScannerService extends Service {
         boxAtivo.addView(btnMercado, mercLp);
         painel.addView(boxAtivo);
 
-        // 3. PLACAR GRANDE WINS / LOSSES (Estilo Kestrel)
         LinearLayout boxPlacar = new LinearLayout(this);
         boxPlacar.setOrientation(LinearLayout.HORIZONTAL);
         boxPlacar.setGravity(Gravity.CENTER_VERTICAL);
@@ -280,7 +267,7 @@ public class ScannerService extends Service {
         btnAddW.setOnClickListener(v -> { wins++; atualizarPlacar(); });
         Button btnAddL = criarBotaoMini("+L", "#FF5252", Color.WHITE);
         btnAddL.setOnClickListener(v -> { losses++; atualizarPlacar(); });
-        Button btnZerar = criarBotaoMini("🗑", "#37474F", Color.WHITE);
+        Button btnZerar = criarBotaoMini("↺", "#37474F", Color.WHITE);
         btnZerar.setOnClickListener(v -> { wins = 0; losses = 0; atualizarPlacar(); });
 
         colBotoesPlacar.addView(btnAddW, new LinearLayout.LayoutParams(64, 56));
@@ -294,7 +281,6 @@ public class ScannerService extends Service {
         boxPlacar.addView(colBotoesPlacar);
         painel.addView(boxPlacar);
 
-        // 4. SELETOR DE TEMPO (10s | M1 | M5)
         LinearLayout boxTempo = new LinearLayout(this);
         boxTempo.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams tempoLp = new LinearLayout.LayoutParams(
@@ -320,7 +306,6 @@ public class ScannerService extends Service {
         boxTempo.addView(btnM5, lpT3);
         painel.addView(boxTempo);
 
-        // 5. VISOR PRINCIPAL DE SINAL (BUY / SELL / AVISO 2s)
         visorBox = new LinearLayout(this);
         visorBox.setOrientation(LinearLayout.VERTICAL);
         visorBox.setGravity(Gravity.CENTER);
@@ -344,7 +329,6 @@ public class ScannerService extends Service {
         visorBox.addView(txtSub);
         painel.addView(visorBox);
 
-        // 6. BARRA DE FORÇA DO SINAL (Signal Strength)
         LinearLayout boxForcaHeader = new LinearLayout(this);
         boxForcaHeader.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams fhLp = new LinearLayout.LayoutParams(
@@ -373,7 +357,6 @@ public class ScannerService extends Service {
         barraForca.setProgress(0);
         painel.addView(barraForca);
 
-        // 7. GRADE DE 4 CARDS DE DIAGNÓSTICO (Trend, Last Candle, Pattern, Quality)
         LinearLayout gridRow1 = new LinearLayout(this);
         gridRow1.setOrientation(LinearLayout.HORIZONTAL);
         txtTrend = criarCardDiagnostico(gridRow1, "Trend", "--");
@@ -386,7 +369,6 @@ public class ScannerService extends Service {
         txtQuality = criarCardDiagnostico(gridRow2, "Quality", "--");
         painel.addView(gridRow2);
 
-        // 8. BOTÕES SCAN MANUAL E AUTO
         LinearLayout botoes = new LinearLayout(this);
         botoes.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams btnRowLp = new LinearLayout.LayoutParams(
@@ -471,7 +453,7 @@ public class ScannerService extends Service {
         return pares[indicePar] + (modoOTC ? " (OTC)" : "");
     }
 
-    private TextView criarCardDiagnostico(LinearLayout linha, String titulo) {
+    private TextView criarCardDiagnostico(LinearLayout linha, String titulo, String valorInicial) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setBackground(criarCard("#161F29", "#263238", 12));
@@ -486,7 +468,7 @@ public class ScannerService extends Service {
         lbl.setTextSize(8);
 
         TextView val = new TextView(this);
-        val.setText("--");
+        val.setText(valorInicial);
         val.setTextColor(Color.WHITE);
         val.setTextSize(10);
         val.setTypeface(null, Typeface.BOLD);
@@ -544,22 +526,6 @@ public class ScannerService extends Service {
         txtLosses.setText(String.valueOf(losses));
     }
 
-    private void emitirAlertaSonoroEVibracao() {
-        try {
-            if (toneGen != null) {
-                toneGen.startTone(ToneGenerator.TONE_PROP_BEEP2, 250);
-            }
-            Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-            if (v != null && v.hasVibrator()) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    v.vibrate(VibrationEffect.createOneShot(220, VibrationEffect.DEFAULT_AMPLITUDE));
-                } else {
-                    v.vibrate(220);
-                }
-            }
-        } catch (Exception ignored) {}
-    }
-
     private void iniciarRelogioETrava() {
         final SimpleDateFormat sdf = new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
         handler.postDelayed(new Runnable() {
@@ -570,7 +536,6 @@ public class ScannerService extends Service {
                 }
                 if (sinalTravado && segundosRestantes > 0) {
                     segundosRestantes--;
-                    String textoAtual = txtPrincipal.getText().toString();
                     if (segundosRestantes > tempoTravaAtual) {
                         int aviso = segundosRestantes - tempoTravaAtual;
                         txtSub.setText("⚠ ENTRE EM 00:0" + aviso + " (" + modoTempo + ")");
@@ -638,7 +603,6 @@ public class ScannerService extends Service {
         SparseIntArray centroY = new SparseIntArray();
         SparseIntArray topoY = new SparseIntArray();
         SparseIntArray fundoY = new SparseIntArray();
-        SparseIntArray volumePx = new SparseIntArray();
 
         int resistenciaGlobalY = altura;
         int suporteGlobalY = 0;
@@ -674,7 +638,6 @@ public class ScannerService extends Service {
                 centroY.put(i, somaY / totalPx);
                 topoY.put(i, minY);
                 fundoY.put(i, maxY);
-                volumePx.put(i, totalPx);
 
                 if (i >= colunas - 6) {
                     if (direcao == 1) velasVerdes++; else velasVermelhas++;
@@ -686,7 +649,6 @@ public class ScannerService extends Service {
             }
         }
 
-        // Cálculo de Tendência
         int yInicio = 0, cIni = 0;
         for (int i = 1; i <= 5; i++) {
             if (centroY.get(i) > 0) { yInicio += centroY.get(i); cIni++; }
@@ -713,131 +675,108 @@ public class ScannerService extends Service {
         boolean pertoResistencia = (atualTopo > 0 && Math.abs(atualTopo - resistenciaGlobalY) <= margemSR);
         boolean pertoSuporte = (atualFundo > 0 && Math.abs(atualFundo - suporteGlobalY) <= margemSR);
 
-        boolean engolfoAlta = (dirAtual == 1 && dirAnt == -1 && volumePx.get(idxAtual) > volumePx.get(idxAnt));
-        boolean engolfoBaixa = (dirAtual == -1 && dirAnt == 1 && volumePx.get(idxAtual) > volumePx.get(idxAnt));
-
-        // Relógio e Janela de Aviso 2 segundos antes
         Calendar cal = Calendar.getInstance();
         int seg = cal.get(Calendar.SECOND);
         int min = cal.get(Calendar.MINUTE);
 
-        boolean janelaAviso2s = false;
+        boolean janelaPreEntrada = false;
         boolean janelaRetracaoM5 = false;
-        int duracaoTrava = tempoTravaAtual;
 
-        if (modoTempo.equals("10s")) {
-            int resto10 = seg % 10;
-            // Dispara exatamente 2 segundos antes de virar cada ciclo de 10s (:08, :18, :28, :38, :48, :58)
-            janelaAviso2s = (resto10 == 8 || resto10 == 9 || resto10 == 0);
-            duracaoTrava = (resto10 >= 8) ? (10 + (10 - resto10)) : 10;
-        } else if (modoTempo.equals("M1")) {
-            // Dispara exatamente aos :58/:59 (2 segundos antes da abertura da vela M1)
-            janelaAviso2s = (seg >= 57 || seg == 0);
-            duracaoTrava = (seg >= 57) ? (60 + (60 - seg)) : 60;
+        if (modoTempo.equals("M1")) {
+            janelaPreEntrada = (seg == 57 || seg == 58);
         } else if (modoTempo.equals("M5")) {
-            int resto5 = min % 5;
-            // Aviso 2s antes da vela de M5 OU janela de retração/S&R durante a vela de M5
-            janelaAviso2s = (resto5 == 4 && seg >= 57) || (resto5 == 0 && seg == 0);
-            janelaRetracaoM5 = (resto5 <= 3 && seg >= 10);
-            int faltaM5 = ((4 - resto5) * 60) + (60 - seg);
-            duracaoTrava = janelaAviso2s ? (300 + (60 - seg)) : Math.max(30, faltaM5);
+            int restoMin = min % 5;
+            janelaPreEntrada = (restoMin == 4 && (seg == 57 || seg == 58));
+            janelaRetracaoM5 = (restoMin >= 1 && restoMin <= 3);
+        } else {
+            janelaPreEntrada = true;
         }
 
-        String sinal = "NONE";
-        String padraoDetectado = "Fluxo";
+        String sinal = "AGUARDAR";
+        String patternStr = "Scanning";
+        String subMsg = "";
         int score = 0;
+        int tempoAvisoExtra = 0;
 
-        // LÓGICA PRINCIPAL EM M5: Confluência Suporte/Resistência + Retração
         if (modoTempo.equals("M5")) {
-            if ((janelaRetracaoM5 || janelaAviso2s || leituraManual) && atualY > 0) {
-                boolean pavioInferior = (atualFundo - atualY) > (atualY - atualTopo);
-                boolean pavioSuperior = (atualY - atualTopo) > (atualFundo - atualY);
-
-                if (pertoSuporte && (pavioInferior || dirAtual == 1)) {
-                    sinal = "BUY";
-                    padraoDetectado = pavioInferior ? "S&R + Retração" : "Suporte M5";
-                    score = trendStr.contains("Up") ? 89 : 76;
-                } else if (pertoResistencia && (pavioSuperior || dirAtual == -1)) {
-                    sinal = "SELL";
-                    padraoDetectado = pavioSuperior ? "S&R + Retração" : "Resist. M5";
-                    score = trendStr.contains("Down") ? 89 : 76;
-                } else if ((janelaAviso2s || leituraManual) && !trendStr.equals("Neutral")) {
-                    if (trendStr.contains("Up") && dirAtual == 1) {
-                        sinal = "BUY";
-                        padraoDetectado = engolfoAlta ? "Engulfing M5" : "Trend M5";
-                        score = 72;
-                    } else if (trendStr.contains("Down") && dirAtual == -1) {
-                        sinal = "SELL";
-                        padraoDetectado = engolfoBaixa ? "Engulfing M5" : "Trend M5";
-                        score = 72;
-                    }
-                }
+            if (pertoSuporte && (atualY - atualTopo) < (atualFundo - atualY) && (janelaRetracaoM5 || leituraManual)) {
+                sinal = "BUY";
+                patternStr = "Support Retrac.";
+                score = trendStr.equals("Up ▲") ? 88 : 74;
+                subMsg = "Confluência S/R • Entre na MESMA vela M5";
+            } else if (pertoResistencia && (atualFundo - atualY) < (atualY - atualTopo) && (janelaRetracaoM5 || leituraManual)) {
+                sinal = "SELL";
+                patternStr = "Resist. Retrac.";
+                score = trendStr.equals("Down ▼") ? 88 : 74;
+                subMsg = "Confluência S/R • Entre na MESMA vela M5";
+            } else if ((janelaPreEntrada || leituraManual) && trendStr.equals("Up ▲") && dirAtual == 1 && !pertoResistencia) {
+                sinal = "BUY";
+                patternStr = "M5 Trend Flow";
+                score = 78;
+                tempoAvisoExtra = leituraManual ? 0 : 2;
+                subMsg = "⚠ ENTRE EM 00:02 • Tendência M5";
+            } else if ((janelaPreEntrada || leituraManual) && trendStr.equals("Down ▼") && dirAtual == -1 && !pertoSuporte) {
+                sinal = "SELL";
+                patternStr = "M5 Trend Flow";
+                score = 78;
+                tempoAvisoExtra = leituraManual ? 0 : 2;
+                subMsg = "⚠ ENTRE EM 00:02 • Tendência M5";
             }
         } else {
-            // LÓGICA ÁGIL PARA 10s e M1 (Gatilho rápido > 50% com aviso 2s antes)
-            if (janelaAviso2s || leituraManual) {
-                if (pertoSuporte && dirAtual == 1) {
+            if (janelaPreEntrada || leituraManual) {
+                if (dirAtual == 1 && (trendStr.equals("Up ▲") || velasVerdes >= 3) && !pertoResistencia) {
                     sinal = "BUY";
-                    padraoDetectado = "Suporte + Reversão";
-                    score = 84;
-                } else if (pertoResistencia && dirAtual == -1) {
+                    patternStr = (dirAnt == 1) ? "Bullish Flow" : "Momentum Up";
+                    score = 56 + (velasVerdes * 6) + (trendStr.equals("Up ▲") ? 8 : 0);
+                    if (score > 95) score = 95;
+                    tempoAvisoExtra = (modoTempo.equals("M1") && !leituraManual) ? 2 : 0;
+                    subMsg = tempoAvisoExtra > 0 ? "⚠ ENTRE EM 00:02 (" + modoTempo + ")" : "Entrada Imediata • " + modoTempo;
+                } else if (dirAtual == -1 && (trendStr.equals("Down ▼") || velasVermelhas >= 3) && !pertoSuporte) {
                     sinal = "SELL";
-                    padraoDetectado = "Resist. + Reversão";
-                    score = 84;
-                } else if (dirAtual == 1 && (trendStr.contains("Up") || velasVerdes >= 3)) {
-                    sinal = "BUY";
-                    padraoDetectado = engolfoAlta ? "Engulfing" : "Trend Flow";
-                    score = 62 + (velasVerdes * 5);
-                } else if (dirAtual == -1 && (trendStr.contains("Down") || velasVermelhas >= 3)) {
-                    sinal = "SELL";
-                    padraoDetectado = engolfoBaixa ? "Engulfing" : "Trend Flow";
-                    score = 62 + (velasVermelhas * 5);
+                    patternStr = (dirAnt == -1) ? "Bearish Flow" : "Momentum Down";
+                    score = 56 + (velasVermelhas * 6) + (trendStr.equals("Down ▼") ? 8 : 0);
+                    if (score > 95) score = 95;
+                    tempoAvisoExtra = (modoTempo.equals("M1") && !leituraManual) ? 2 : 0;
+                    subMsg = tempoAvisoExtra > 0 ? "⚠ ENTRE EM 00:02 (" + modoTempo + ")" : "Entrada Imediata • " + modoTempo;
                 }
             }
         }
 
-        if (score > 96) score = 96;
-
-        // Atualiza Cards de Diagnóstico
         txtTrend.setText(trendStr);
-        txtTrend.setTextColor(trendStr.contains("Up") ? Color.parseColor("#00E676") : (trendStr.contains("Down") ? Color.parseColor("#FF5252") : Color.WHITE));
+        txtLastCandle.setText(dirAtual == 1 ? "Bullish (Verde)" : (dirAtual == -1 ? "Bearish (Verm.)" : "--"));
+        txtPattern.setText(patternStr);
 
-        txtLastCandle.setText(dirAtual == 1 ? "Bullish" : (dirAtual == -1 ? "Bearish" : "--"));
-        txtLastCandle.setTextColor(dirAtual == 1 ? Color.parseColor("#00E676") : Color.parseColor("#FF5252"));
-
-        txtPattern.setText(pertoResistencia ? "Resistência" : (pertoSuporte ? "Suporte" : padraoDetectado));
-
-        if (!sinal.equals("NONE") && score > 50) {
+        if (!sinal.equals("AGUARDAR") && score > 50) {
             sinalTravado = true;
-            segundosRestantes = duracaoTrava;
+            segundosRestantes = tempoTravaAtual + tempoAvisoExtra;
+
             barraForca.setProgress(score);
-            txtForcaValor.setText("Strong • " + score + "%");
-            txtQuality.setText(score >= 78 ? "High ★" : "Medium");
-            txtQuality.setTextColor(Color.parseColor("#00E676"));
+            txtForcaValor.setText(score + "%");
+            txtQuality.setText(score >= 75 ? "High (" + score + "%)" : "Good (" + score + "%)");
 
             if (sinal.equals("BUY")) {
-                visorBox.setBackground(criarGradiente("#0B3B24", "#008947", "#00E676", 16));
-                txtPrincipal.setText("BUY (" + score + "%)");
-                txtPrincipal.setTextColor(Color.WHITE);
+                visorBox.setBackground(criarGradiente("#00C853", "#00E676", "#69F0AE", 16));
+                txtPrincipal.setText("BUY  ▲  " + score + "%");
+                txtPrincipal.setTextColor(Color.BLACK);
+                txtSub.setTextColor(Color.BLACK);
             } else {
-                visorBox.setBackground(criarGradiente("#4A1218", "#B71C1C", "#FF5252", 16));
-                txtPrincipal.setText("SELL (" + score + "%)");
+                visorBox.setBackground(criarGradiente("#D50000", "#FF5252", "#FF8A80", 16));
+                txtPrincipal.setText("SELL  ▼  " + score + "%");
                 txtPrincipal.setTextColor(Color.WHITE);
+                txtSub.setTextColor(Color.WHITE);
             }
-            txtSub.setText("⚠ ENTRE EM 00:02 • " + padraoDetectado);
-            emitirAlertaSonoroEVibracao();
+            txtSub.setText(subMsg);
         } else {
-            scanProgresso = (scanProgresso + 18) % 100;
-            int parcial = Math.min(49, Math.max(15, (int) scanProgresso));
+            int parcial = Math.min(49, Math.max(velasVerdes, velasVermelhas) * 11);
             barraForca.setProgress(parcial);
-            txtForcaValor.setText("Scanning " + parcial + "%");
-            txtQuality.setText("Waiting");
-            txtQuality.setTextColor(Color.parseColor("#FFD600"));
+            txtForcaValor.setText(parcial + "%");
+            txtQuality.setText("Wait (" + parcial + "%)");
 
             visorBox.setBackground(criarCard("#1A232E", "#2E3B4E", 16));
-            txtPrincipal.setText("SCANNING...");
+            txtPrincipal.setText("ESCANEAR (" + seg + "s)");
             txtPrincipal.setTextColor(Color.parseColor("#FFD600"));
-            txtSub.setText("Varrendo gráfico (" + modoTempo + ") • " + obterNomeParFormatado());
+            txtSub.setTextColor(Color.parseColor("#90A4AE"));
+            txtSub.setText(obterNomeParFormatado() + " • Buscando > 50%");
         }
     }
 
@@ -845,7 +784,6 @@ public class ScannerService extends Service {
     public void onDestroy() {
         escaneandoAuto = false;
         sinalTravado = false;
-        if (toneGen != null) toneGen.release();
         if (rootView != null && windowManager != null) windowManager.removeView(rootView);
         if (virtualDisplay != null) virtualDisplay.release();
         if (mediaProjection != null) mediaProjection.stop();
