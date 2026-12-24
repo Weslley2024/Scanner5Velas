@@ -401,67 +401,18 @@ public class ScannerService extends Service {
         // Seletor compacto de Timeframe na base (10s • M1 • M5)
         LinearLayout rowTempo = new LinearLayout(this);
         rowTempo.setOrientation(LinearLayout.HORIZONTAL);
-
-        
-
-        
-        txtLastCandle = criarCardDiagnostico(grid1, "Last candle", "--");
-        painel.addView(grid1);
-
-        LinearLayout grid2 = new LinearLayout(this);
-        grid2.setOrientation(LinearLayout.HORIZONTAL);
-        txtPattern = criarCardDiagnostico(grid2, "Pattern", "No pattern");
-        txtQuality = criarCardDiagnostico(grid2, "Quality", "Low");
-        painel.addView(grid2);
-
-        LinearLayout rowBotoes = new LinearLayout(this);
-        rowBotoes.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams rbLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        rbLp.setMargins(0, 8, 0, 0);
-        rowBotoes.setLayoutParams(rbLp);
-
-        btnScan = new Button(this);
-        btnScan.setText("SCAN");
-        btnScan.setTextColor(Color.WHITE);
-        btnScan.setTextSize(10);
-        btnScan.setPadding(0, 0, 0, 0);
-        btnScan.setTypeface(null, Typeface.BOLD);
-        btnScan.setBackground(criarGradiente("#10323A", "#174B56", "#00E5FF", 14));
-        btnScan.setLayoutParams(new LinearLayout.LayoutParams(0, 62, 1.3f));
-        btnScan.setOnClickListener(v -> {
-            if (sinalTravado) return;
-            emCooldown = false;
-            framesConfirmados = 0;
-            direcaoCandidata = "";
-            parecerIACloud = "";
-            capturarEAnalisar(true);
-        });
-
-        btnAuto = new Button(this);
-        btnAuto.setText("AUTO: OFF");
-        btnAuto.setTextColor(Color.WHITE);
-        btnAuto.setTextSize(9);
-        btnAuto.setPadding(0, 0, 0, 0);
-        btnAuto.setTypeface(null, Typeface.BOLD);
-        btnAuto.setBackground(criarCard("#16232B", "#2B404E", 14));
-        LinearLayout.LayoutParams autoLp = new LinearLayout.LayoutParams(0, 62, 1f);
-        autoLp.setMargins(6, 0, 0, 0);
-        btnAuto.setLayoutParams(autoLp);
-        btnAuto.setOnClickListener(v -> {
-            escaneandoAuto = !escaneandoAuto;
-            btnAuto.setText(escaneandoAuto ? "AUTO: ON" : "AUTO: OFF");
-            btnAuto.setBackground(criarCard(escaneandoAuto ? "#00E676" : "#16232B", "#2B404E", 14));
-            btnAuto.setTextColor(escaneandoAuto ? Color.BLACK : Color.WHITE);
-            if (escaneandoAuto) {
-                loopAuto();
-            } else if (!sinalTravado) {
-                exibirEstadoWait("Auto paused - waiting...");
-            }
-        });
-
-        rowBotoes.addView(btnScan);
-        rowBotoes.addView(btnAuto);
-        painel.addView(rowBotoes);
+        btn10s = criarBotaoTempo("10s", false);
+        btnM1 = criarBotaoTempo("M1", true);
+        btnM5 = criarBotaoTempo("M5", false);
+        btn10s.setOnClickListener(v -> selecionarTempo("10s", 10));
+        btnM1.setOnClickListener(v -> selecionarTempo("M1", 60));
+        btnM5.setOnClickListener(v -> selecionarTempo("M5", 300));
+        LinearLayout.LayoutParams tp2 = new LinearLayout.LayoutParams(0, 38, 1f);
+        tp2.setMargins(4, 0, 4, 0);
+        rowTempo.addView(btn10s, new LinearLayout.LayoutParams(0, 38, 1f));
+        rowTempo.addView(btnM1, tp2);
+        rowTempo.addView(btnM5, new LinearLayout.LayoutParams(0, 38, 1f));
+        painel.addView(rowTempo);
 
         rootView.addView(painel);
 
@@ -482,7 +433,6 @@ public class ScannerService extends Service {
         View.OnTouchListener dragListener = new View.OnTouchListener() {
             private int initialX, initialY;
             private float initialTouchX, initialTouchY;
-
             @Override
             public boolean onTouch(View v, MotionEvent event) {
                 switch (event.getAction()) {
@@ -492,7 +442,7 @@ public class ScannerService extends Service {
                         initialTouchX = event.getRawX();
                         initialTouchY = event.getRawY();
                         return true;
-                                            case MotionEvent.ACTION_MOVE:
+                    case MotionEvent.ACTION_MOVE:
                         params.x = initialX - (int) (event.getRawX() - initialTouchX);
                         params.y = initialY + (int) (event.getRawY() - initialTouchY);
                         windowManager.updateViewLayout(rootView, params);
@@ -507,15 +457,28 @@ public class ScannerService extends Service {
         windowManager.addView(rootView, params);
     }
 
-    private TextView criarCardDiagnostico(LinearLayout linha, String titulo, String valorInicial) {
+    private TextView criarCardComIcone(LinearLayout linha, String icone, String corIcone, String titulo, String valorInicial) {
         LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(criarCard("#121D24", "#1F333F", 12));
-        box.setPadding(8, 5, 8, 5);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setBackground(criarCard("#111D24", "#1C313D", 14));
+        box.setPadding(8, 6, 8, 6);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        lp.setMargins(2, 4, 2, 0);
+        lp.setMargins(3, 5, 3, 0);
         box.setLayoutParams(lp);
 
+        TextView tvIcon = new TextView(this);
+        tvIcon.setText(icone);
+        tvIcon.setTextColor(Color.parseColor(corIcone));
+        tvIcon.setTextSize(11);
+        tvIcon.setGravity(Gravity.CENTER);
+        tvIcon.setBackground(criarCard("#172731", "#253E4D", 14));
+        LinearLayout.LayoutParams icLp = new LinearLayout.LayoutParams(34, 34);
+        icLp.setMargins(0, 0, 6, 0);
+        box.addView(tvIcon, icLp);
+
+        LinearLayout textos = new LinearLayout(this);
+        textos.setOrientation(LinearLayout.VERTICAL);
         TextView lbl = new TextView(this);
         lbl.setText(titulo);
         lbl.setTextColor(Color.parseColor("#78909C"));
@@ -528,11 +491,15 @@ public class ScannerService extends Service {
         val.setTypeface(null, Typeface.BOLD);
         val.setSingleLine(true);
 
-        box.addView(lbl);
-        box.addView(val);
+        textos.addView(lbl);
+        textos.addView(val);
+        box.addView(textos);
         linha.addView(box);
         return val;
     }
+
+            
+
 
     private Button criarBotaoTempo(String texto, boolean ativo) {
         Button b = new Button(this);
