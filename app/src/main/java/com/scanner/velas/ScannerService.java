@@ -65,13 +65,11 @@ public class ScannerService extends Service {
 
     private MediaProjection mediaProjection;
     private VirtualDisplay virtualDisplay;
-    private ImageReader imageReader;
-    private int screenWidth, screenHeight, screenDensity;
-    private final Handler handler = new Handler(Looper.getMainLooper());
+
     private final ExecutorService iaExecutor = Executors.newSingleThreadExecutor();
 
     private boolean escaneandoAuto = false;
-    private boolean sinalTravado = false;
+    
     private boolean emCooldown = false;
     private int segundosRestantes = 0;
     private int segundosCooldown = 0;
