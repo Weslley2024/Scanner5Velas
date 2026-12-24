@@ -501,3 +501,191 @@ public class ScannerService extends Service {
 
         if (alternancias >= 5 && !modoTempo.equals("M5")) {
             framesConfirmados = 0;
+            direcaoCandidata = "";
+            exibirEstadoWait("High noise in M1 - waiting...");
+            return;
+        }
+
+        String direcaoEncontrada = "";
+        String padrao = "No pattern";
+        int score = 0;
+
+        if (modoTempo.equals("M5")) {
+            int margemSR = (int) (altura * 0.08);
+            boolean tocouSuporte = (atualFundo > 0 && Math.abs(atualFundo - suporteY) <= margemSR);
+            boolean tocouResistencia = (atualTopo > 0 && Math.abs(atualTopo - resistenciaY) <= margemSR);
+            int alturaVela = Math.max(1, atualFundo - atualTopo);
+
+            if (tocouSuporte && (atualFundo - atualY) > (alturaVela * 0.35)) {
+                direcaoEncontrada = "BUY";
+                padrao = "Support Rej.";
+                score = trendStr.equals("Up ▲") ? 91 : 82;
+            } else if (tocouResistencia && (atualY - atualTopo) > (alturaVela * 0.35)) {
+                direcaoEncontrada = "SELL";
+                padrao = "Resist. Rej.";
+                score = trendStr.equals("Down ▼") ? 91 : 82;
+            }
+        } else {
+            if (trendStr.equals("Up ▲") && dirAtual == 1 && dirAnt == 1) {
+                direcaoEncontrada = "BUY";
+                padrao = "Momentum 1";
+                score = Math.min(95, 76 + (Math.abs(inclinacao) * 40 / altura));
+            } else if (trendStr.equals("Down ▼") && dirAtual == -1 && dirAnt == -1) {
+                direcaoEncontrada = "SELL";
+                padrao = "Momentum 1";
+                score = Math.min(95, 76 + (Math.abs(inclinacao) * 40 / altura));
+            }
+        }
+
+        if (!direcaoEncontrada.isEmpty() && GEMINI_API_KEY != null && !GEMINI_API_KEY.trim().isEmpty()) {
+            long agora = System.currentTimeMillis();
+            if (agora - ultimaChamadaIAMs > 12000) {
+                ultimaChamadaIAMs = agora;
+                consultarGeminiCloud(area, direcaoEncontrada, modoTempo);
+            }
+            if (parecerIACloud.equals("NO")) {
+                framesConfirmados = 0;
+                direcaoCandidata = "";
+                exibirEstadoWait("AI filter rejected - waiting...");
+                return;
+            } else if (parecerIACloud.equals("YES")) {
+                score = Math.min(97, score + 4);
+            }
+        }
+
+        if (direcaoEncontrada.isEmpty() || score < 75) {
+            framesConfirmados = 0;
+            direcaoCandidata = "";
+            exibirEstadoWait("No clear signal - waiting...");
+            return;
+        }
+
+        if (direcaoEncontrada.equals(direcaoCandidata)) {
+            framesConfirmados++;
+        } else {
+            direcaoCandidata = direcaoEncontrada;
+            framesConfirmados = 1;
+        }
+
+        txtPattern.setText(padrao);
+        txtQuality.setText(score >= 85 ? "High" : "Medium");
+        txtQuality.setTextColor(score >= 85 ? Color.parseColor("#00E676") : Color.parseColor("#FFD600"));
+        barraForca.setProgress(score);
+        txtForcaValor.setText(score + "%");
+
+        int exigido = leituraManual ? 2 : 3;
+        if (framesConfirmados < exigido) {
+            exibirEstadoScanning("Confirming " + direcaoEncontrada + " (" + framesConfirmados + "/" + exigido + ")");
+            return;
+        }
+
+        if (!leituraManual && !janelaEntrada) {
+            exibirEstadoScanning("Aligned " + direcaoEncontrada + " • Waiting candle (" + seg + "s)");
+            return;
+        }
+
+        sinalTravado = true;
+        direcaoOperacaoAtual = direcaoEncontrada;
+        jaContabilizouOperacao = false;
+        precoEntradaY = (int) (screenHeight * 0.16) + atualY;
+
+        int avisoEntrada = modoTempo.equals("M5") ? 0 : 2;
+        segundosRestantes = expiracaoReal + avisoEntrada;
+
+        if (direcaoEncontrada.equals("BUY")) {
+            visorBox.setBackground(criarGradiente("#083B24", "#0F6B3E", "#00E676", 16));
+            txtPrincipal.setText("BUY");
+            txtPrincipal.setTextColor(Color.parseColor("#00E676"));
+        } else {
+            visorBox.setBackground(criarGradiente("#3B0D14", "#6E1824", "#FF5252", 16));
+            txtPrincipal.setText("SELL");
+            txtPrincipal.setTextColor(Color.parseColor("#FF5252"));
+        }
+        txtSub.setText(avisoEntrada > 0 ? "Enter within 00:02" : "Enter now • Same candle (" + expiracaoReal + "s)");
+    }
+
+    private void consultarGeminiCloud(Bitmap area, String direcaoSugerida, String timeframe) {
+        Bitmap copy = area.copy(Bitmap.Config.ARGB_8888, false);
+        iaExecutor.execute(() -> {
+            try {
+                Bitmap reduzida = Bitmap.createScaledBitmap(copy, 360, 240, true);
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                reduzida.compress(Bitmap.CompressFormat.JPEG, 70, baos);
+                String base64Img = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+                reduzida.recycle();
+                copy.recycle();
+
+                String prompt = "Analyze this candlestick chart on " + timeframe + ". Is a " + direcaoSugerida
+                        + " entry clean without high noise or immediate reversal? Reply ONLY with YES or NO.";
+
+                JSONObject textPart = new JSONObject();
+                textPart.put("text", prompt);
+
+                JSONObject inlineData = new JSONObject();
+                inlineData.put("mime_type", "image/jpeg");
+                inlineData.put("data", base64Img);
+
+                JSONObject imgPart = new JSONObject();
+                imgPart.put("inline_data", inlineData);
+
+                JSONArray parts = new JSONArray();
+                parts.put(textPart);
+                parts.put(imgPart);
+
+                JSONObject content = new JSONObject();
+                content.put("parts", parts);
+
+                JSONArray contents = new JSONArray();
+                contents.put(content);
+
+                JSONObject body = new JSONObject();
+                body.put("contents", contents);
+
+                String host = "https://googleapis.com";
+                String path = "/v1beta/models/gemini-2.5-flash:generateContent?key=";
+                URL url = new URL("https://" + host + path + GEMINI_API_KEY.trim());
+                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setRequestProperty("Content-Type", "application/json");
+                conn.setConnectTimeout(4000);
+                conn.setReadTimeout(4000);
+                conn.setDoOutput(true);
+
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(body.toString().getBytes(StandardCharsets.UTF_8));
+                }
+
+                if (conn.getResponseCode() == 200) {
+                    Scanner sc = new Scanner(conn.getInputStream(), StandardCharsets.UTF_8.name());
+                    String delim = "\\" + "A";
+                    String resp = sc.useDelimiter(delim).hasNext() ? sc.next() : "";
+                    sc.close();
+                    String upper = resp.toUpperCase(Locale.ROOT);
+                    if (upper.contains("NO")) {
+                        parecerIACloud = "NO";
+                    } else if (upper.contains("YES")) {
+                        parecerIACloud = "YES";
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    @Override
+    public void onDestroy() {
+        escaneandoAuto = false;
+        sinalTravado = false;
+        iaExecutor.shutdownNow();
+        if (rootView != null && windowManager != null) {
+            windowManager.removeView(rootView);
+        }
+        if (virtualDisplay != null) {
+            virtualDisplay.release();
+        }
+        if (mediaProjection != null) {
+            mediaProjection.stop();
+        }
+        super.onDestroy();
+    }
+}
