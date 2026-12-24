@@ -127,7 +127,231 @@ public class ScannerService extends Service {
         getSystemService(NotificationManager.class).createNotificationChannel(channel);
         Notification notification = new Notification.Builder(this, "scanner_kestrel")
                 .setContentTitle("KESTREL SCANNER IA • Ativo")
-        
+            private void iniciarJanelaFlutuante() {
+        windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
+        rootView = new LinearLayout(this);
+        rootView.setOrientation(LinearLayout.VERTICAL);
+
+        // 1. CARD SUPERIOR: WINS / LOSSES LIMPO (Toque longo para zerar)
+        LinearLayout cardPlacar = new LinearLayout(this);
+        cardPlacar.setOrientation(LinearLayout.HORIZONTAL);
+        cardPlacar.setGravity(Gravity.CENTER);
+        cardPlacar.setBackground(criarCard("#F20B1317", "#1B3B3B", 24));
+        cardPlacar.setPadding(18, 10, 18, 10);
+        LinearLayout.LayoutParams cardPlacarLp = new LinearLayout.LayoutParams(470, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cardPlacarLp.setMargins(0, 0, 0, 8);
+        cardPlacar.setLayoutParams(cardPlacarLp);
+
+        LinearLayout colWins = new LinearLayout(this);
+        colWins.setOrientation(LinearLayout.VERTICAL);
+        colWins.setGravity(Gravity.CENTER);
+        colWins.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView lblWins = new TextView(this);
+        lblWins.setText("WINS");
+        lblWins.setTextColor(Color.parseColor("#8FA3B0"));
+        lblWins.setTextSize(8);
+        lblWins.setTypeface(null, Typeface.BOLD);
+        txtWins = new TextView(this);
+        txtWins.setText("0");
+        txtWins.setTextColor(Color.parseColor("#00E676"));
+        txtWins.setTextSize(22);
+        txtWins.setTypeface(null, Typeface.BOLD);
+        colWins.addView(lblWins);
+        colWins.addView(txtWins);
+
+        View divisor = new View(this);
+        divisor.setBackgroundColor(Color.parseColor("#1A2D36"));
+        divisor.setLayoutParams(new LinearLayout.LayoutParams(2, 44));
+
+        LinearLayout colLosses = new LinearLayout(this);
+        colLosses.setOrientation(LinearLayout.VERTICAL);
+        colLosses.setGravity(Gravity.CENTER);
+        colLosses.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView lblLosses = new TextView(this);
+        lblLosses.setText("LOSSES");
+        lblLosses.setTextColor(Color.parseColor("#8FA3B0"));
+        lblLosses.setTextSize(8);
+        lblLosses.setTypeface(null, Typeface.BOLD);
+        txtLosses = new TextView(this);
+        txtLosses.setText("0");
+        txtLosses.setTextColor(Color.parseColor("#FF5252"));
+        txtLosses.setTextSize(22);
+        txtLosses.setTypeface(null, Typeface.BOLD);
+        colLosses.addView(lblLosses);
+        colLosses.addView(txtLosses);
+
+        cardPlacar.addView(colWins);
+        cardPlacar.addView(divisor);
+        cardPlacar.addView(colLosses);
+        cardPlacar.setOnLongClickListener(v -> {
+            wins = 0;
+            losses = 0;
+            atualizarPlacar();
+            return true;
+        });
+        rootView.addView(cardPlacar);
+
+        // 2. CARD PRINCIPAL: KESTREL SCANNER
+        LinearLayout painel = new LinearLayout(this);
+        painel.setOrientation(LinearLayout.VERTICAL);
+        painel.setBackground(criarCard("#F20B1317", "#1B3B3B", 26));
+        painel.setPadding(16, 14, 16, 14);
+        painel.setLayoutParams(new LinearLayout.LayoutParams(470, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        // TOPO: Ícone + KESTREL SCANNER (1 linha) + LIVE + Fechar
+        LinearLayout topo = new LinearLayout(this);
+        topo.setOrientation(LinearLayout.HORIZONTAL);
+        topo.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams topoLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        topoLp.setMargins(0, 0, 0, 10);
+        topo.setLayoutParams(topoLp);
+
+        TextView logoIcon = new TextView(this);
+        logoIcon.setText("◈");
+        logoIcon.setTextColor(Color.parseColor("#00E5FF"));
+        logoIcon.setTextSize(13);
+        logoIcon.setPadding(0, 0, 6, 0);
+
+        TextView marca = new TextView(this);
+        marca.setText("KESTREL SCANNER");
+        marca.setTextColor(Color.WHITE);
+        marca.setTextSize(9);
+        marca.setTypeface(null, Typeface.BOLD);
+        marca.setSingleLine(true);
+        marca.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        txtLiveBadge = new TextView(this);
+        txtLiveBadge.setText("● LIVE");
+        txtLiveBadge.setTextColor(Color.parseColor("#00E676"));
+        txtLiveBadge.setTextSize(8);
+        txtLiveBadge.setTypeface(null, Typeface.BOLD);
+        txtLiveBadge.setBackground(criarCard("#0B2920", "#00E676", 10));
+        txtLiveBadge.setPadding(8, 3, 8, 3);
+        txtLiveBadge.setOnClickListener(v -> {
+            escaneandoAuto = !escaneandoAuto;
+            txtLiveBadge.setText(escaneandoAuto ? "● AUTO" : "● LIVE");
+            txtLiveBadge.setTextColor(escaneandoAuto ? Color.parseColor("#00E5FF") : Color.parseColor("#00E676"));
+            if (escaneandoAuto) loopAuto();
+        });
+
+        TextView btnFechar = new TextView(this);
+        btnFechar.setText("  ✕");
+        btnFechar.setTextColor(Color.parseColor("#607D8B"));
+        btnFechar.setTextSize(11);
+        btnFechar.setOnClickListener(v -> stopSelf());
+
+        topo.addView(logoIcon);
+        topo.addView(marca);
+        topo.addView(txtLiveBadge);
+        topo.addView(btnFechar);
+        painel.addView(topo);
+
+        // VISOR CENTRAL (SCANNING / BUY / WAIT)
+        visorBox = new LinearLayout(this);
+        visorBox.setOrientation(LinearLayout.VERTICAL);
+        visorBox.setGravity(Gravity.CENTER);
+        visorBox.setBackground(criarGradiente("#0E2A32", "#123D46", "#00E5FF", 18));
+        visorBox.setPadding(12, 16, 12, 16);
+
+        txtPrincipal = new TextView(this);
+        txtPrincipal.setText("WAIT");
+        txtPrincipal.setTextColor(Color.WHITE);
+        txtPrincipal.setTextSize(21);
+        txtPrincipal.setTypeface(null, Typeface.BOLD);
+        txtPrincipal.setGravity(Gravity.CENTER);
+
+        txtSub = new TextView(this);
+        txtSub.setText("No clear signal - waiting...");
+        txtSub.setTextColor(Color.parseColor("#B0C4CE"));
+        txtSub.setTextSize(9);
+        txtSub.setGravity(Gravity.CENTER);
+
+        visorBox.addView(txtPrincipal);
+        visorBox.addView(txtSub);
+        painel.addView(visorBox);
+
+        // BARRA SIGNAL STRENGTH + WEAK 30 + SELETOR DISCRETO DE TIMEFRAME
+        LinearLayout rowForca = new LinearLayout(this);
+        rowForca.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rfLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rfLp.setMargins(2, 9, 2, 2);
+        rowForca.setLayoutParams(rfLp);
+
+        TextView lblForca = new TextView(this);
+        lblForca.setText("Signal strength");
+        lblForca.setTextColor(Color.parseColor("#8FA3B0"));
+        lblForca.setTextSize(8);
+        lblForca.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        txtForcaValor = new TextView(this);
+        txtForcaValor.setText("0%");
+        txtForcaValor.setTextColor(Color.parseColor("#00E676"));
+        txtForcaValor.setTextSize(8);
+        txtForcaValor.setTypeface(null, Typeface.BOLD);
+
+        rowForca.addView(lblForca);
+        rowForca.addView(txtForcaValor);
+        painel.addView(rowForca);
+
+        barraForca = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        barraForca.setMax(100);
+        barraForca.setProgress(0);
+        painel.addView(barraForca);
+
+        LinearLayout rowWeak = new LinearLayout(this);
+        rowWeak.setOrientation(LinearLayout.HORIZONTAL);
+        txtRelogio = new TextView(this);
+        txtRelogio.setText("00:00:00");
+        txtRelogio.setTextColor(Color.parseColor("#546E7A"));
+        txtRelogio.setTextSize(7);
+        txtRelogio.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        txtWeakTag = new TextView(this);
+        txtWeakTag.setText("weak 30");
+        txtWeakTag.setTextColor(Color.parseColor("#546E7A"));
+        txtWeakTag.setTextSize(7);
+        rowWeak.addView(txtRelogio);
+        rowWeak.addView(txtWeakTag);
+        painel.addView(rowWeak);
+
+        // GRADE 2x2 COM ÍCONES ESTILO KESTREL
+        LinearLayout grid1 = new LinearLayout(this);
+        grid1.setOrientation(LinearLayout.HORIZONTAL);
+        txtTrend = criarCardComIcone(grid1, "↗", "#00E676", "Trend", "Neutral");
+        txtLastCandle = criarCardComIcone(grid1, "▮", "#FF5252", "Last candle", "--");
+        painel.addView(grid1);
+
+        LinearLayout grid2 = new LinearLayout(this);
+        grid2.setOrientation(LinearLayout.HORIZONTAL);
+        txtPattern = criarCardComIcone(grid2, "❖", "#00E5FF", "Pattern", "No pattern");
+        txtQuality = criarCardComIcone(grid2, "✦", "#B388FF", "Quality", "Low");
+        painel.addView(grid2);
+
+        // BOTÃO ÚNICO LARGO "SCAN" + BARRA DISCRETA DE TEMPO (10s | M1 | M5)
+        btnScan = new Button(this);
+        btnScan.setText("SCAN");
+        btnScan.setTextColor(Color.WHITE);
+        btnScan.setTextSize(11);
+        btnScan.setPadding(0, 0, 0, 0);
+        btnScan.setTypeface(null, Typeface.BOLD);
+        btnScan.setBackground(criarGradiente("#11404A", "#195B69", "#00E5FF", 16));
+        LinearLayout.LayoutParams scanLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 66);
+        scanLp.setMargins(0, 10, 0, 6);
+        btnScan.setLayoutParams(scanLp);
+        btnScan.setOnClickListener(v -> {
+            if (sinalTravado) return;
+            emCooldown = false;
+            framesConfirmados = 0;
+            direcaoCandidata = "";
+            parecerIACloud = "";
+            capturarEAnalisar(true);
+        });
+        painel.addView(btnScan);
+
+        // Seletor compacto de Timeframe na base (10s • M1 • M5)
+        LinearLayout rowTempo = new LinearLayout(this);
+        rowTempo.setOrientation(LinearLayout.HORIZONTAL);
+
         
 
         
