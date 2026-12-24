@@ -470,6 +470,105 @@ public class ScannerService extends Service {
                         initialTouchX = event.getRawX();
                         initialTouchY = event.getRawY();
                         return true;
+                                            case MotionEvent.ACTION_MOVE:
+                        params.x = initialX - (int) (event.getRawX() - initialTouchX);
+                        params.y = initialY + (int) (event.getRawY() - initialTouchY);
+                        windowManager.updateViewLayout(rootView, params);
+                        return true;
+                }
+                return false;
+            }
+        };
+
+        cardPlacar.setOnTouchListener(dragListener);
+        painel.setOnTouchListener(dragListener);
+        windowManager.addView(rootView, params);
+    }
+
+    private TextView criarCardDiagnostico(LinearLayout linha, String titulo, String valorInicial) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(criarCard("#121D24", "#1F333F", 12));
+        box.setPadding(8, 5, 8, 5);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        lp.setMargins(2, 4, 2, 0);
+        box.setLayoutParams(lp);
+
+        TextView lbl = new TextView(this);
+        lbl.setText(titulo);
+        lbl.setTextColor(Color.parseColor("#78909C"));
+        lbl.setTextSize(7);
+
+        TextView val = new TextView(this);
+        val.setText(valorInicial);
+        val.setTextColor(Color.WHITE);
+        val.setTextSize(9);
+        val.setTypeface(null, Typeface.BOLD);
+        val.setSingleLine(true);
+
+        box.addView(lbl);
+        box.addView(val);
+        linha.addView(box);
+        return val;
+    }
+
+    private Button criarBotaoTempo(String texto, boolean ativo) {
+        Button b = new Button(this);
+        b.setText(texto);
+        b.setTextSize(9);
+        b.setPadding(0, 0, 0, 0);
+        b.setTypeface(null, Typeface.BOLD);
+        b.setTextColor(ativo ? Color.BLACK : Color.WHITE);
+        b.setBackground(criarCard(ativo ? "#00E676" : "#132029", "#243B4A", 8));
+        return b;
+    }
+
+    private void selecionarTempo(String modo, int segundosExpiracao) {
+        modoTempo = modo;
+        tempoExpiracaoAtual = segundosExpiracao;
+        sinalTravado = false;
+        emCooldown = false;
+        framesConfirmados = 0;
+        direcaoCandidata = "";
+
+        btn10s.setBackground(criarCard(modo.equals("10s") ? "#00E676" : "#132029", "#243B4A", 8));
+        btn10s.setTextColor(modo.equals("10s") ? Color.BLACK : Color.WHITE);
+
+        btnM1.setBackground(criarCard(modo.equals("M1") ? "#00E676" : "#132029", "#243B4A", 8));
+        btnM1.setTextColor(modo.equals("M1") ? Color.BLACK : Color.WHITE);
+
+        btnM5.setBackground(criarCard(modo.equals("M5") ? "#00E676" : "#132029", "#243B4A", 8));
+        btnM5.setTextColor(modo.equals("M5") ? Color.BLACK : Color.WHITE);
+
+        exibirEstadoWait("Mode " + modoTempo + " ready - waiting...");
+    }
+
+    private void atualizarPlacar() {
+        txtWins.setText(String.valueOf(wins));
+        txtLosses.setText(String.valueOf(losses));
+    }
+
+    private void exibirEstadoScanning(String detalhe) {
+        visorBox.setBackground(criarGradiente("#0D2B33", "#113C44", "#00E5FF", 16));
+        String pontos = (scanStep % 3 == 0) ? "." : ((scanStep % 3 == 1) ? ".." : "...");
+        scanStep++;
+        txtPrincipal.setText("SCANNING" + pontos);
+        txtPrincipal.setTextColor(Color.parseColor("#00E5FF"));
+        txtSub.setText(detalhe);
+    }
+
+    private void exibirEstadoWait(String motivo) {
+        visorBox.setBackground(criarCard("#121C24", "#243846", 16));
+        txtPrincipal.setText("WAIT");
+        txtPrincipal.setTextColor(Color.parseColor("#CFD8DC"));
+        txtSub.setText(motivo);
+        barraForca.setProgress(0);
+        txtForcaValor.setText("0%");
+        txtPattern.setText("No pattern");
+        txtQuality.setText("Low");
+        txtQuality.setTextColor(Color.parseColor("#90A4AE"));
+    }
+
  
     private void iniciarRelogioEControle() {
         final SimpleDateFormat sdf = new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
