@@ -166,7 +166,11 @@ public class ScannerService extends Service {
     }
 
     private void iniciarJanelaFlutuante() {
+     return gd;
+ }
 
+ private void iniciarJanelaFlutuante() {
+     
             private void iniciarJanelaFlutuante() {
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
         rootView = new LinearLayout(this);
