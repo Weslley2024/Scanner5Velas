@@ -163,16 +163,16 @@ public class ScannerService extends Service {
         return gd;
     }
 
-            return gd;
-    }
+    
+    
 
-    private void iniciarJanelaFlutuante() {
-        windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
+    
+        
         
 
 
      
-            private void iniciarJanelaFlutuante() {
+        
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
         
         rootView.setOrientation(LinearLayout.VERTICAL);
