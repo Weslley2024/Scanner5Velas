@@ -948,7 +948,7 @@ public class ScannerService extends Service {
 
                 if (conn.getResponseCode() == 200) {
                     Scanner sc = new Scanner(conn.getInputStream(), StandardCharsets.UTF_8.name());
-                    String delim = "\" + "A";
+                    String delim = String.valueOf((char) 92) + "A";
                     String resp = sc.useDelimiter(delim).hasNext() ? sc.next() : "";
                     sc.close();
                     String upper = resp.toUpperCase(Locale.ROOT);
