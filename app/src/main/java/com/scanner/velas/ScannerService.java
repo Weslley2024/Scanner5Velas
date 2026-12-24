@@ -53,23 +53,25 @@ import org.json.JSONObject;
 
 public class ScannerService extends Service {
 
-    private static final String GEMINI_API_KEY = "AQ.Ab8RN6KwTa0Y52wFw8cy7G-ZCEJ1GDMmN4FOaibpKkWX_y7R6Q";
+    private static final String GEMINI_API_KEY = "";
 
     private WindowManager windowManager;
     private LinearLayout rootView, visorBox;
     private TextView txtRelogio, txtLiveBadge, txtWins, txtLosses;
     private TextView txtPrincipal, txtSub, txtForcaValor, txtWeakTag;
-    private TextView txtTrend, txtLastCandle, txtPattern, txtQuality, txtStatusIA;
-    private Button btnAuto, btnScan, btn10s, btnM1, btnM5;
+    private TextView txtTrend, txtLastCandle, txtPattern, txtQuality;
+    private Button btnScan, btn10s, btnM1, btnM5;
     private ProgressBar barraForca;
 
     private MediaProjection mediaProjection;
     private VirtualDisplay virtualDisplay;
-
+    private ImageReader imageReader;
+    private int screenWidth, screenHeight, screenDensity;
+    private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService iaExecutor = Executors.newSingleThreadExecutor();
 
     private boolean escaneandoAuto = false;
-    
+    private boolean sinalTravado = false;
     private boolean emCooldown = false;
     private int segundosRestantes = 0;
     private int segundosCooldown = 0;
@@ -124,7 +126,7 @@ public class ScannerService extends Service {
         NotificationChannel channel = new NotificationChannel("scanner_kestrel", "Kestrel AI Scanner", NotificationManager.IMPORTANCE_LOW);
         getSystemService(NotificationManager.class).createNotificationChannel(channel);
         Notification notification = new Notification.Builder(this, "scanner_kestrel")
-                                .setContentTitle("KESTREL SCANNER IA • Ativo")
+                .setContentTitle("KESTREL SCANNER IA • Ativo")
                 .setSmallIcon(android.R.drawable.ic_menu_compass)
                 .build();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -163,26 +165,11 @@ public class ScannerService extends Service {
         return gd;
     }
 
-    
-    
-
-    
-        
-        
-
-
-     
-        private void iniciarJanelaFlutuante() {
-            
-            
+    private void iniciarJanelaFlutuante() {
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
         rootView = new LinearLayout(this);
         rootView.setOrientation(LinearLayout.VERTICAL);
-                
-        
-        
 
-        // 1. CARD SUPERIOR: WINS / LOSSES LIMPO (Toque longo para zerar)
         LinearLayout cardPlacar = new LinearLayout(this);
         cardPlacar.setOrientation(LinearLayout.HORIZONTAL);
         cardPlacar.setGravity(Gravity.CENTER);
@@ -241,14 +228,12 @@ public class ScannerService extends Service {
         });
         rootView.addView(cardPlacar);
 
-        // 2. CARD PRINCIPAL: KESTREL SCANNER
         LinearLayout painel = new LinearLayout(this);
         painel.setOrientation(LinearLayout.VERTICAL);
         painel.setBackground(criarCard("#F20B1317", "#1B3B3B", 26));
         painel.setPadding(16, 14, 16, 14);
         painel.setLayoutParams(new LinearLayout.LayoutParams(470, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        // TOPO: Ícone + KESTREL SCANNER (1 linha) + LIVE + Fechar
         LinearLayout topo = new LinearLayout(this);
         topo.setOrientation(LinearLayout.HORIZONTAL);
         topo.setGravity(Gravity.CENTER_VERTICAL);
@@ -296,7 +281,6 @@ public class ScannerService extends Service {
         topo.addView(btnFechar);
         painel.addView(topo);
 
-        // VISOR CENTRAL (SCANNING / BUY / WAIT)
         visorBox = new LinearLayout(this);
         visorBox.setOrientation(LinearLayout.VERTICAL);
         visorBox.setGravity(Gravity.CENTER);
@@ -320,7 +304,6 @@ public class ScannerService extends Service {
         visorBox.addView(txtSub);
         painel.addView(visorBox);
 
-        // BARRA SIGNAL STRENGTH + WEAK 30 + SELETOR DISCRETO DE TIMEFRAME
         LinearLayout rowForca = new LinearLayout(this);
         rowForca.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams rfLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -364,7 +347,6 @@ public class ScannerService extends Service {
         rowWeak.addView(txtWeakTag);
         painel.addView(rowWeak);
 
-        // GRADE 2x2 COM ÍCONES ESTILO KESTREL
         LinearLayout grid1 = new LinearLayout(this);
         grid1.setOrientation(LinearLayout.HORIZONTAL);
         txtTrend = criarCardComIcone(grid1, "↗", "#00E676", "Trend", "Neutral");
@@ -377,7 +359,6 @@ public class ScannerService extends Service {
         txtQuality = criarCardComIcone(grid2, "✦", "#B388FF", "Quality", "Low");
         painel.addView(grid2);
 
-        // BOTÃO ÚNICO LARGO "SCAN" + BARRA DISCRETA DE TEMPO (10s | M1 | M5)
         btnScan = new Button(this);
         btnScan.setText("SCAN");
         btnScan.setTextColor(Color.WHITE);
@@ -398,7 +379,6 @@ public class ScannerService extends Service {
         });
         painel.addView(btnScan);
 
-        // Seletor compacto de Timeframe na base (10s • M1 • M5)
         LinearLayout rowTempo = new LinearLayout(this);
         rowTempo.setOrientation(LinearLayout.HORIZONTAL);
         btn10s = criarBotaoTempo("10s", false);
@@ -498,9 +478,6 @@ public class ScannerService extends Service {
         return val;
     }
 
-            
-
-
     private Button criarBotaoTempo(String texto, boolean ativo) {
         Button b = new Button(this);
         b.setText(texto);
@@ -558,7 +535,6 @@ public class ScannerService extends Service {
         txtQuality.setTextColor(Color.parseColor("#90A4AE"));
     }
 
- 
     private void iniciarRelogioEControle() {
         final SimpleDateFormat sdf = new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
         handler.postDelayed(new Runnable() {
@@ -956,7 +932,7 @@ public class ScannerService extends Service {
                 JSONObject body = new JSONObject();
                 body.put("contents", contents);
 
-                String host = "https://googleapis.com";
+                String host = "generativelanguage.googleapis.com";
                 String path = "/v1beta/models/gemini-2.5-flash:generateContent?key=";
                 URL url = new URL("https://" + host + path + GEMINI_API_KEY.trim());
                 HttpURLConnection conn = (HttpURLConnection) url.openConnection();
@@ -972,7 +948,7 @@ public class ScannerService extends Service {
 
                 if (conn.getResponseCode() == 200) {
                     Scanner sc = new Scanner(conn.getInputStream(), StandardCharsets.UTF_8.name());
-                    String delim = "\\" + "A";
+                    String delim = "\" + "A";
                     String resp = sc.useDelimiter(delim).hasNext() ? sc.next() : "";
                     sc.close();
                     String upper = resp.toUpperCase(Locale.ROOT);
