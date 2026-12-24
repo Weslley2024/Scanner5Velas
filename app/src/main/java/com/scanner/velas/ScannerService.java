@@ -53,7 +53,6 @@ import org.json.JSONObject;
 
 public class ScannerService extends Service {
 
-    // Cole sua chave gratuita do Google AI Studio dentro das aspas abaixo para ativar a IA Cloud Online
     private static final String GEMINI_API_KEY = "AQ.Ab8RN6KwTa0Y52wFw8cy7G-ZCEJ1GDMmN4FOaibpKkWX_y7R6Q";
 
     private WindowManager windowManager;
@@ -83,7 +82,7 @@ public class ScannerService extends Service {
     private int losses = 0;
     private int precoEntradaY = 0;
     private String direcaoOperacaoAtual = "";
-    private  boolean jaContabilizouOperacao = false;
+    private boolean jaContabilizouOperacao = false;
 
     private int framesConfirmados = 0;
     private String direcaoCandidata = "";
@@ -171,7 +170,6 @@ public class ScannerService extends Service {
         rootView = new LinearLayout(this);
         rootView.setOrientation(LinearLayout.VERTICAL);
 
-        // CARD 1 (SUPERIOR): PLACAR WINS / LOSSES ESTILO KESTREL
         LinearLayout cardPlacar = new LinearLayout(this);
         cardPlacar.setOrientation(LinearLayout.HORIZONTAL);
         cardPlacar.setGravity(Gravity.CENTER_VERTICAL);
@@ -237,7 +235,269 @@ public class ScannerService extends Service {
         cardPlacar.addView(btnZerar, new LinearLayout.LayoutParams(54, 54));
         rootView.addView(cardPlacar);
 
-        // CARD 2 (PRINCIPAL): KESTREL SCANNER + IA
         LinearLayout painel = new LinearLayout(this);
         painel.setOrientation(LinearLayout.VERTICAL);
         painel.setBackground(criarCard("#F20C1318", "#1E3B3B", 22));
+        painel.setPadding(14, 12, 14, 12);
+        painel.setLayoutParams(new LinearLayout.LayoutParams(450, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout topo = new LinearLayout(this);
+        topo.setOrientation(LinearLayout.HORIZONTAL);
+```java
+    private void iniciarRelogioEControle() {
+        final SimpleDateFormat sdf = new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (txtRelogio != null) {
+                    txtRelogio.setText(sdf.format(new Date()));
+                }
+
+                if (sinalTravado && segundosRestantes > 0) {
+                    segundosRestantes--;
+                    if (segundosRestantes > tempoExpiracaoAtual) {
+                        int aviso = segundosRestantes - tempoExpiracaoAtual;
+                        txtSub.setText("Enter within 00:0" + aviso);
+                    } else {
+                        txtSub.setText("Active (" + modoTempo + ") • " + segundosRestantes + "s");
+                    }
+
+                    if (segundosRestantes == 0) {
+                        verificarResultadoOperacaoCorrigido();
+                        sinalTravado = false;
+                        emCooldown = true;
+                        segundosCooldown = modoTempo.equals("M5") ? 35 : (modoTempo.equals("M1") ? 18 : 6);
+                        exibirEstadoWait("Cooldown " + segundosCooldown + "s • Avoiding noise");
+                    }
+                } else if (emCooldown && segundosCooldown > 0) {
+                    segundosCooldown--;
+                    txtSub.setText("Waiting next candle (" + segundosCooldown + "s)...");
+                    if (segundosCooldown == 0) {
+                        emCooldown = false;
+                        framesConfirmados = 0;
+                        direcaoCandidata = "";
+                        exibirEstadoWait("No clear signal - waiting...");
+                    }
+                }
+
+                handler.postDelayed(this, 1000);
+            }
+        }, 250);
+    }
+
+    private void loopAuto() {
+        if (!escaneandoAuto) return;
+        if (!sinalTravado && !emCooldown) {
+            capturarEAnalisar(false);
+        }
+        handler.postDelayed(this::loopAuto, 750);
+    }
+
+    private void capturarEAnalisar(boolean leituraManual) {
+        if (imageReader == null) return;
+        Image image = imageReader.acquireLatestImage();
+        if (image == null) return;
+        try {
+            Image.Plane plane = (Image.Plane) Arrays.asList(image.getPlanes()).get(0);
+            ByteBuffer buffer = plane.getBuffer();
+            int pixelStride = plane.getPixelStride();
+            int rowStride = plane.getRowStride();
+            int rowPadding = rowStride - pixelStride * screenWidth;
+
+            Bitmap fullBitmap = Bitmap.createBitmap(screenWidth + rowPadding / pixelStride, screenHeight, Bitmap.Config.ARGB_8888);
+            fullBitmap.copyPixelsFromBuffer(buffer);
+
+            int x = (int) (screenWidth * 0.05);
+            int y = (int) (screenHeight * 0.16);
+            int w = (int) (screenWidth * 0.62);
+            int h = (int) (screenHeight * 0.62);
+
+            if (w > 40 && h > 40) {
+                Bitmap recorte = Bitmap.createBitmap(fullBitmap, x, y, w, h);
+                analisarGraficoEstiloKestrel(recorte, leituraManual);
+                recorte.recycle();
+            }
+            fullBitmap.recycle();
+        } finally {
+            image.close();
+        }
+    }
+
+    private int medirPrecoAtualY() {
+        if (imageReader == null) return 0;
+        Image image = imageReader.acquireLatestImage();
+        if (image == null) return 0;
+        try {
+            Image.Plane plane = (Image.Plane) Arrays.asList(image.getPlanes()).get(0);
+            ByteBuffer buffer = plane.getBuffer();
+            int pixelStride = plane.getPixelStride();
+            int rowStride = plane.getRowStride();
+            int rowPadding = rowStride - pixelStride * screenWidth;
+
+            Bitmap fullBitmap = Bitmap.createBitmap(screenWidth + rowPadding / pixelStride, screenHeight, Bitmap.Config.ARGB_8888);
+            fullBitmap.copyPixelsFromBuffer(buffer);
+
+            int xIni = (int) (screenWidth * 0.52);
+            int xFim = (int) (screenWidth * 0.66);
+            int yIni = (int) (screenHeight * 0.16);
+            int yFim = (int) (screenHeight * 0.78);
+
+            int somaY = 0, count = 0;
+            for (int x = xIni; x < xFim; x += 2) {
+                for (int y = yIni; y < yFim; y += 2) {
+                    int p = fullBitmap.getPixel(x, y);
+                    int r = Color.red(p), g = Color.green(p), b = Color.blue(p);
+                    if ((g > r + 28 && g > b + 28) || (r > g + 28 && r > b + 28)) {
+                        somaY += y;
+                        count++;
+                    }
+                }
+            }
+            fullBitmap.recycle();
+            return count > 0 ? (somaY / count) : 0;
+        } finally {
+            image.close();
+        }
+    }
+
+    private void verificarResultadoOperacaoCorrigido() {
+        if (jaContabilizouOperacao || precoEntradaY == 0) return;
+        int precoSaidaY = medirPrecoAtualY();
+        if (precoSaidaY == 0) return;
+
+        int diferencaY = precoEntradaY - precoSaidaY;
+        if (Math.abs(diferencaY) < 4) return;
+
+        jaContabilizouOperacao = true;
+        if (direcaoOperacaoAtual.equals("BUY")) {
+            if (precoSaidaY < precoEntradaY) {
+                wins++;
+            } else {
+                losses++;
+            }
+        } else if (direcaoOperacaoAtual.equals("SELL")) {
+            if (precoSaidaY > precoEntradaY) {
+                wins++;
+            } else {
+                losses++;
+            }
+        }
+        atualizarPlacar();
+    }
+
+    private void analisarGraficoEstiloKestrel(Bitmap area, boolean leituraManual) {
+        int largura = area.getWidth();
+        int altura = area.getHeight();
+        int colunas = 16;
+        int fatia = largura / colunas;
+
+        SparseIntArray dir = new SparseIntArray();
+        SparseIntArray centroY = new SparseIntArray();
+        SparseIntArray topoY = new SparseIntArray();
+        SparseIntArray fundoY = new SparseIntArray();
+
+        int resistenciaY = altura;
+        int suporteY = 0;
+        int colunasAtivas = 0;
+
+        for (int i = 0; i < colunas; i++) {
+            int pxV = 0, pxR = 0, somaY = 0, totalPx = 0;
+            int minY = altura, maxY = 0;
+
+            for (int x = i * fatia + 2; x < (i + 1) * fatia - 2; x += 2) {
+                for (int y = 4; y < altura - 4; y += 2) {
+                    int p = area.getPixel(x, y);
+                    int r = Color.red(p), g = Color.green(p), b = Color.blue(p);
+
+                    boolean isVerde = (g > r + 26 && g > b + 26);
+                    boolean isVermelho = (r > g + 26 && r > b + 26);
+
+                    if (isVerde || isVermelho) {
+                        if (isVerde) pxV++;
+                        else pxR++;
+                        somaY += y;
+                        totalPx++;
+                        if (y < minY) minY = y;
+                        if (y > maxY) maxY = y;
+                    }
+                }
+            }
+
+            if (totalPx > 6) {
+                colunasAtivas++;
+                dir.put(i, (pxV >= pxR) ? 1 : -1);
+                centroY.put(i, somaY / totalPx);
+                topoY.put(i, minY);
+                fundoY.put(i, maxY);
+
+                if (i < colunas - 2) {
+                    if (minY < resistenciaY) resistenciaY = minY;
+                    if (maxY > suporteY) suporteY = maxY;
+                }
+            }
+        }
+
+        if (colunasAtivas < 5) {
+            exibirEstadoWait("Chart not detected - waiting...");
+            return;
+        }
+
+        int alternancias = 0;
+        int dirAnteriorLoop = 0;
+        for (int i = colunas - 8; i < colunas; i++) {
+            int d = dir.get(i);
+            if (d != 0) {
+                if (dirAnteriorLoop != 0 && d != dirAnteriorLoop) {
+                    alternancias++;
+                }
+                dirAnteriorLoop = d;
+            }
+        }
+
+        int yIni = 0, cIni = 0;
+        for (int i = 2; i <= 6; i++) {
+            if (centroY.get(i) > 0) { yIni += centroY.get(i); cIni++; }
+        }
+        int yFim = 0, cFim = 0;
+        for (int i = 10; i <= 14; i++) {
+            if (centroY.get(i) > 0) { yFim += centroY.get(i); cFim++; }
+        }
+        int inclinacao = (cIni > 0 && cFim > 0) ? (yIni / cIni) - (yFim / cFim) : 0;
+
+        String trendStr = "Neutral";
+        if (inclinacao > (altura * 0.055)) trendStr = "Up ▲";
+        else if (inclinacao < -(altura * 0.055)) trendStr = "Down ▼";
+        txtTrend.setText(trendStr);
+
+        int idxAtual = colunas - 1;
+        int idxAnt = colunas - 2;
+        int dirAtual = dir.get(idxAtual);
+        int dirAnt = dir.get(idxAnt);
+        int atualY = centroY.get(idxAtual);
+        int atualTopo = topoY.get(idxAtual);
+        int atualFundo = fundoY.get(idxAtual);
+
+        txtLastCandle.setText(dirAtual == 1 ? "Bullish" : (dirAtual == -1 ? "Bearish" : "--"));
+        txtLastCandle.setTextColor(dirAtual == 1 ? Color.parseColor("#00E676") : Color.parseColor("#FF5252"));
+
+        Calendar cal = Calendar.getInstance();
+        int seg = cal.get(Calendar.SECOND);
+        int min = cal.get(Calendar.MINUTE);
+
+        boolean janelaEntrada = false;
+        int expiracaoReal = tempoExpiracaoAtual;
+
+        if (modoTempo.equals("M1")) {
+            janelaEntrada = (seg >= 55 && seg <= 59);
+            expiracaoReal = 60;
+        } else if (modoTempo.equals("M5")) {
+            int restoMin = min % 5;
+            janelaEntrada = (restoMin >= 1 && restoMin <= 3 && seg >= 15 && seg <= 45);
+            expiracaoReal = ((4 - restoMin) * 60) + (60 - seg);
+        } else {
+            janelaEntrada = true;
+            expiracaoReal = 10;
+        }
+
+        if (alternancias >= 5 && !modoTempo.equals("M5")) {
+            framesConfirmados = 0;
