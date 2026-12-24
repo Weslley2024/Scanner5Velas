@@ -171,12 +171,12 @@ public class ScannerService extends Service {
         rootView = new LinearLayout(this);
         rootView.setOrientation(LinearLayout.VERTICAL);
 
-        // 1. CARD SUPERIOR: VITÓRIAS / DERROTAS (Painel maior: 540px)
+        // 1. CARD SUPERIOR: VITÓRIAS / DERROTAS + BOTÃO APAGAR
         LinearLayout cardPlacar = new LinearLayout(this);
         cardPlacar.setOrientation(LinearLayout.HORIZONTAL);
-        cardPlacar.setGravity(Gravity.CENTER);
-        cardPlacar.setBackground(criarCard("#F20B1317", "#1B3B3B", 26));
-        cardPlacar.setPadding(20, 12, 20, 12);
+        cardPlacar.setGravity(Gravity.CENTER_VERTICAL);
+        cardPlacar.setBackground(criarCard("#F20B1317", "#1B3B3B", 24));
+        cardPlacar.setPadding(16, 10, 12, 10);
         LinearLayout.LayoutParams cardPlacarLp = new LinearLayout.LayoutParams(540, LinearLayout.LayoutParams.WRAP_CONTENT);
         cardPlacarLp.setMargins(0, 0, 0, 8);
         cardPlacar.setLayoutParams(cardPlacarLp);
@@ -188,19 +188,19 @@ public class ScannerService extends Service {
         TextView lblWins = new TextView(this);
         lblWins.setText("VITÓRIAS");
         lblWins.setTextColor(Color.parseColor("#8FA3B0"));
-        lblWins.setTextSize(9);
+        lblWins.setTextSize(8);
         lblWins.setTypeface(null, Typeface.BOLD);
         txtWins = new TextView(this);
         txtWins.setText("0");
         txtWins.setTextColor(Color.parseColor("#00E676"));
-        txtWins.setTextSize(26);
+        txtWins.setTextSize(24);
         txtWins.setTypeface(null, Typeface.BOLD);
         colWins.addView(lblWins);
         colWins.addView(txtWins);
 
         View divisor = new View(this);
         divisor.setBackgroundColor(Color.parseColor("#1A2D36"));
-        divisor.setLayoutParams(new LinearLayout.LayoutParams(2, 50));
+        divisor.setLayoutParams(new LinearLayout.LayoutParams(2, 48));
 
         LinearLayout colLosses = new LinearLayout(this);
         colLosses.setOrientation(LinearLayout.VERTICAL);
@@ -209,98 +209,108 @@ public class ScannerService extends Service {
         TextView lblLosses = new TextView(this);
         lblLosses.setText("DERROTAS");
         lblLosses.setTextColor(Color.parseColor("#8FA3B0"));
-        lblLosses.setTextSize(9);
+        lblLosses.setTextSize(8);
         lblLosses.setTypeface(null, Typeface.BOLD);
         txtLosses = new TextView(this);
         txtLosses.setText("0");
         txtLosses.setTextColor(Color.parseColor("#FF5252"));
-        txtLosses.setTextSize(26);
+        txtLosses.setTextSize(24);
         txtLosses.setTypeface(null, Typeface.BOLD);
         colLosses.addView(lblLosses);
         colLosses.addView(txtLosses);
 
-        cardPlacar.addView(colWins);
-        cardPlacar.addView(divisor);
-        cardPlacar.addView(colLosses);
-        cardPlacar.setOnLongClickListener(v -> {
+        Button btnApagar = new Button(this);
+        btnApagar.setText("APAGAR");
+        btnApagar.setTextColor(Color.WHITE);
+        btnApagar.setTextSize(8);
+        btnApagar.setPadding(6, 0, 6, 0);
+        btnApagar.setTypeface(null, Typeface.BOLD);
+        btnApagar.setBackground(criarCard("#1B2832", "#37474F", 12));
+        btnApagar.setOnClickListener(v -> {
             wins = 0;
             losses = 0;
             atualizarPlacar();
-            return true;
         });
+
+        cardPlacar.addView(colWins);
+        cardPlacar.addView(divisor);
+        cardPlacar.addView(colLosses);
+        cardPlacar.addView(btnApagar, new LinearLayout.LayoutParams(94, 52));
         rootView.addView(cardPlacar);
 
-        // 2. CARD PRINCIPAL: KESTREL SCANNER (540px)
+        // 2. CARD PRINCIPAL: KESTREL IA + RELÓGIO EM DESTAQUE
         LinearLayout painel = new LinearLayout(this);
         painel.setOrientation(LinearLayout.VERTICAL);
-        painel.setBackground(criarCard("#F20B1317", "#1B3B3B", 28));
-        painel.setPadding(18, 16, 18, 16);
+        painel.setBackground(criarCard("#F20B1317", "#1B3B3B", 26));
+        painel.setPadding(16, 14, 16, 14);
         painel.setLayoutParams(new LinearLayout.LayoutParams(540, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        // TOPO: Ícone + KESTREL SCANNER + AO VIVO / AUTO + Fechar
+        // TOPO: KESTREL IA + RELÓGIO GRANDE + AO VIVO + FECHAR
         LinearLayout topo = new LinearLayout(this);
         topo.setOrientation(LinearLayout.HORIZONTAL);
         topo.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams topoLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        topoLp.setMargins(0, 0, 0, 12);
+        topoLp.setMargins(0, 0, 0, 10);
         topo.setLayoutParams(topoLp);
 
-        TextView logoIcon = new TextView(this);
-        logoIcon.setText("◈");
-        logoIcon.setTextColor(Color.parseColor("#00E5FF"));
-        logoIcon.setTextSize(15);
-        logoIcon.setPadding(0, 0, 8, 0);
-
         TextView marca = new TextView(this);
-        marca.setText("KESTREL SCANNER");
+        marca.setText("◈ KESTREL IA");
         marca.setTextColor(Color.WHITE);
-        marca.setTextSize(10);
+        marca.setTextSize(9);
         marca.setTypeface(null, Typeface.BOLD);
         marca.setSingleLine(true);
         marca.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
+        txtRelogio = new TextView(this);
+        txtRelogio.setText("00:00:00");
+        txtRelogio.setTextColor(Color.parseColor("#00E5FF"));
+        txtRelogio.setTextSize(12);
+        txtRelogio.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        txtRelogio.setBackground(criarCard("#12232D", "#00E5FF", 10));
+        txtRelogio.setPadding(10, 3, 10, 3);
+        LinearLayout.LayoutParams relLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        relLp.setMargins(0, 0, 6, 0);
+        txtRelogio.setLayoutParams(relLp);
+
         txtLiveBadge = new TextView(this);
         txtLiveBadge.setText("● AO VIVO");
         txtLiveBadge.setTextColor(Color.parseColor("#00E676"));
-        txtLiveBadge.setTextSize(9);
+        txtLiveBadge.setTextSize(8);
         txtLiveBadge.setTypeface(null, Typeface.BOLD);
         txtLiveBadge.setBackground(criarCard("#0B2920", "#00E676", 10));
-        txtLiveBadge.setPadding(10, 4, 10, 4);
+        txtLiveBadge.setPadding(8, 4, 8, 4);
         txtLiveBadge.setOnClickListener(v -> {
             escaneandoAuto = !escaneandoAuto;
-            txtLiveBadge.setText(escaneandoAuto ? "● AUTO" : "● AO VIVO");
+            txtLiveBadge.setText(escaneandoAuto ? "● AUTO ON" : "● AO VIVO");
             txtLiveBadge.setTextColor(escaneandoAuto ? Color.parseColor("#00E5FF") : Color.parseColor("#00E676"));
-            if (escaneandoAuto) {
-                loopAuto();
-            } else if (!sinalTravado) {
-                exibirEstadoWait("Modo automático pausado...");
-            }
+            if (escaneandoAuto) loopAuto();
         });
 
         TextView btnFechar = new TextView(this);
         btnFechar.setText("  ✕");
-        btnFechar.setTextColor(Color.parseColor("#607D8B"));
-        btnFechar.setTextSize(13);
+        btnFechar.setTextColor(Color.parseColor("#90A4AE"));
+        btnFechar.setTextSize(12);
         btnFechar.setOnClickListener(v -> stopSelf());
 
-        topo.addView(logoIcon);
         topo.addView(marca);
+        topo.addView(txtRelogio);
         topo.addView(txtLiveBadge);
         topo.addView(btnFechar);
         painel.addView(topo);
 
-        // VISOR CENTRAL (ESCANEANDO / COMPRA / VENDA / AGUARDANDO)
+        // VISOR CENTRAL (AGUARDANDO / ESCANEANDO / COMPRA / VENDA)
         visorBox = new LinearLayout(this);
         visorBox.setOrientation(LinearLayout.VERTICAL);
         visorBox.setGravity(Gravity.CENTER);
-        visorBox.setBackground(criarGradiente("#0E2A32", "#123D46", "#00E5FF", 20));
-        visorBox.setPadding(14, 18, 14, 18);
+        visorBox.setBackground(criarGradiente("#0E2A32", "#123D46", "#00E5FF", 18));
+        visorBox.setPadding(12, 16, 12, 16);
 
         txtPrincipal = new TextView(this);
         txtPrincipal.setText("AGUARDANDO");
         txtPrincipal.setTextColor(Color.WHITE);
-        txtPrincipal.setTextSize(23);
+        txtPrincipal.setTextSize(19);
         txtPrincipal.setTypeface(null, Typeface.BOLD);
+        txtPrincipal.setSingleLine(true);
         txtPrincipal.setGravity(Gravity.CENTER);
 
         txtSub = new TextView(this);
@@ -317,7 +327,7 @@ public class ScannerService extends Service {
         LinearLayout rowForca = new LinearLayout(this);
         rowForca.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams rfLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        rfLp.setMargins(2, 10, 2, 3);
+        rfLp.setMargins(2, 10, 2, 2);
         rowForca.setLayoutParams(rfLp);
 
         TextView lblForca = new TextView(this);
@@ -343,17 +353,11 @@ public class ScannerService extends Service {
 
         LinearLayout rowWeak = new LinearLayout(this);
         rowWeak.setOrientation(LinearLayout.HORIZONTAL);
-        txtRelogio = new TextView(this);
-        txtRelogio.setText("00:00:00");
-        txtRelogio.setTextColor(Color.parseColor("#546E7A"));
-        txtRelogio.setTextSize(8);
-        txtRelogio.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
+        rowWeak.setGravity(Gravity.END);
         txtWeakTag = new TextView(this);
         txtWeakTag.setText("mín. 75%");
         txtWeakTag.setTextColor(Color.parseColor("#546E7A"));
         txtWeakTag.setTextSize(8);
-        rowWeak.addView(txtRelogio);
         rowWeak.addView(txtWeakTag);
         painel.addView(rowWeak);
 
@@ -366,37 +370,37 @@ public class ScannerService extends Service {
 
         LinearLayout grid2 = new LinearLayout(this);
         grid2.setOrientation(LinearLayout.HORIZONTAL);
-        txtPattern = criarCardComIcone(grid2, "❖", "#00E5FF", "Padrão", "Sem padrão");
+        txtPattern = criarCardComIcone(grid2, "❖", "#00E5FF", "Padrão", "Nenhum");
         txtQuality = criarCardComIcone(grid2, "✦", "#B388FF", "Qualidade", "Baixa");
         painel.addView(grid2);
 
-        // BOTÃO ÚNICO LARGO "ESCANEAR" COM FEEDBACK IMEDIATO
+        // BOTÃO ÚNICO LARGO "ESCANEAR" COM RESPOSTA IMEDIATA
         btnScan = new Button(this);
         btnScan.setText("ESCANEAR");
         btnScan.setTextColor(Color.WHITE);
         btnScan.setTextSize(12);
         btnScan.setPadding(0, 0, 0, 0);
         btnScan.setTypeface(null, Typeface.BOLD);
-        btnScan.setBackground(criarGradiente("#11404A", "#195B69", "#00E5FF", 18));
-        LinearLayout.LayoutParams scanLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 74);
+        btnScan.setBackground(criarGradiente("#11404A", "#195B69", "#00E5FF", 16));
+        LinearLayout.LayoutParams scanLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 70);
         scanLp.setMargins(0, 12, 0, 8);
         btnScan.setLayoutParams(scanLp);
         btnScan.setOnClickListener(v -> {
             sinalTravado = false;
             emCooldown = false;
-            framesConfirmados = 0;
+            framesConfirmados = 2;
             direcaoCandidata = "";
             parecerIACloud = "";
+            exibirEstadoScanning("Lendo gráfico agora...");
             btnScan.setText("ANALISANDO...");
-            exibirEstadoScanning("Lendo gráfico e IA...");
             handler.postDelayed(() -> {
                 capturarEAnalisar(true);
                 btnScan.setText("ESCANEAR");
-            }, 350);
+            }, 150);
         });
         painel.addView(btnScan);
 
-        // SELETOR DE TIMEFRAME NA BASE (10s | M1 | M5)
+        // SELETOR COMPACTO DE TEMPO (10s | M1 | M5)
         LinearLayout rowTempo = new LinearLayout(this);
         rowTempo.setOrientation(LinearLayout.HORIZONTAL);
         btn10s = criarBotaoTempo("10s", false);
@@ -406,7 +410,7 @@ public class ScannerService extends Service {
         btnM1.setOnClickListener(v -> selecionarTempo("M1", 60));
         btnM5.setOnClickListener(v -> selecionarTempo("M5", 300));
         LinearLayout.LayoutParams tp2 = new LinearLayout.LayoutParams(0, 44, 1f);
-        tp2.setMargins(6, 0, 6, 0);
+        tp2.setMargins(5, 0, 5, 0);
         rowTempo.addView(btn10s, new LinearLayout.LayoutParams(0, 44, 1f));
         rowTempo.addView(btnM1, tp2);
         rowTempo.addView(btnM5, new LinearLayout.LayoutParams(0, 44, 1f));
@@ -460,20 +464,20 @@ public class ScannerService extends Service {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.HORIZONTAL);
         box.setGravity(Gravity.CENTER_VERTICAL);
-        box.setBackground(criarCard("#111D24", "#1C313D", 16));
-        box.setPadding(10, 8, 10, 8);
+        box.setBackground(criarCard("#111D24", "#1C313D", 14));
+        box.setPadding(8, 7, 8, 7);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        lp.setMargins(4, 6, 4, 0);
+        lp.setMargins(3, 5, 3, 0);
         box.setLayoutParams(lp);
 
         TextView tvIcon = new TextView(this);
         tvIcon.setText(icone);
         tvIcon.setTextColor(Color.parseColor(corIcone));
-        tvIcon.setTextSize(13);
+        tvIcon.setTextSize(11);
         tvIcon.setGravity(Gravity.CENTER);
-        tvIcon.setBackground(criarCard("#172731", "#253E4D", 16));
-        LinearLayout.LayoutParams icLp = new LinearLayout.LayoutParams(40, 40);
-        icLp.setMargins(0, 0, 8, 0);
+        tvIcon.setBackground(criarCard("#172731", "#253E4D", 14));
+        LinearLayout.LayoutParams icLp = new LinearLayout.LayoutParams(36, 36);
+        icLp.setMargins(0, 0, 6, 0);
         box.addView(tvIcon, icLp);
 
         LinearLayout textos = new LinearLayout(this);
@@ -486,7 +490,7 @@ public class ScannerService extends Service {
         TextView val = new TextView(this);
         val.setText(valorInicial);
         val.setTextColor(Color.WHITE);
-        val.setTextSize(10);
+        val.setTextSize(9);
         val.setTypeface(null, Typeface.BOLD);
         val.setSingleLine(true);
 
@@ -525,7 +529,7 @@ public class ScannerService extends Service {
         btnM5.setBackground(criarCard(modo.equals("M5") ? "#00E676" : "#132029", "#243B4A", 10));
         btnM5.setTextColor(modo.equals("M5") ? Color.BLACK : Color.WHITE);
 
-        exibirEstadoWait("Modo " + modoTempo + " pronto - aguardando...");
+        exibirEstadoWait("Modo " + modoTempo + " ativo - aguardando...");
     }
 
     private void atualizarPlacar() {
@@ -534,7 +538,7 @@ public class ScannerService extends Service {
     }
 
     private void exibirEstadoScanning(String detalhe) {
-        visorBox.setBackground(criarGradiente("#0D2B33", "#113C44", "#00E5FF", 20));
+        visorBox.setBackground(criarGradiente("#0D2B33", "#113C44", "#00E5FF", 18));
         String pontos = (scanStep % 3 == 0) ? "." : ((scanStep % 3 == 1) ? ".." : "...");
         scanStep++;
         txtPrincipal.setText("ESCANEANDO" + pontos);
@@ -543,13 +547,13 @@ public class ScannerService extends Service {
     }
 
     private void exibirEstadoWait(String motivo) {
-        visorBox.setBackground(criarCard("#121C24", "#243846", 20));
+        visorBox.setBackground(criarCard("#121C24", "#243846", 18));
         txtPrincipal.setText("AGUARDANDO");
         txtPrincipal.setTextColor(Color.parseColor("#CFD8DC"));
         txtSub.setText(motivo);
         barraForca.setProgress(0);
         txtForcaValor.setText("0%");
-        txtPattern.setText("Sem padrão");
+        txtPattern.setText("Nenhum");
         txtQuality.setText("Baixa");
         txtQuality.setTextColor(Color.parseColor("#90A4AE"));
     }
@@ -573,7 +577,7 @@ public class ScannerService extends Service {
                     }
 
                     if (segundosRestantes == 0) {
-                        verificarResultadoOperacaoCorrigido();
+                        verificarResultadoVelaAtualCorrigido();
                         sinalTravado = false;
                         emCooldown = true;
                         segundosCooldown = modoTempo.equals("M5") ? 35 : (modoTempo.equals("M1") ? 18 : 6);
@@ -604,19 +608,9 @@ public class ScannerService extends Service {
     }
 
     private void capturarEAnalisar(boolean leituraManual) {
-        if (imageReader == null) {
-            if (leituraManual) {
-                exibirEstadoWait("Erro na captura - reinicie o app");
-            }
-            return;
-        }
+        if (imageReader == null) return;
         Image image = imageReader.acquireLatestImage();
-        if (image == null) {
-            if (leituraManual) {
-                exibirEstadoWait("Tela ocupada - toque em ESCANEAR novamente");
-            }
-            return;
-        }
+        if (image == null) return;
         try {
             Image.Plane plane = (Image.Plane) Arrays.asList(image.getPlanes()).get(0);
             ByteBuffer buffer = plane.getBuffer();
@@ -643,7 +637,7 @@ public class ScannerService extends Service {
         }
     }
 
-    private int medirPrecoAtualY() {
+    private int medirFechamentoUltimaVelaY() {
         if (imageReader == null) return 0;
         Image image = imageReader.acquireLatestImage();
         if (image == null) return 0;
@@ -657,13 +651,14 @@ public class ScannerService extends Service {
             Bitmap fullBitmap = Bitmap.createBitmap(screenWidth + rowPadding / pixelStride, screenHeight, Bitmap.Config.ARGB_8888);
             fullBitmap.copyPixelsFromBuffer(buffer);
 
-            int xIni = (int) (screenWidth * 0.52);
-            int xFim = (int) (screenWidth * 0.66);
+            // Varre de trás para frente (da direita para a esquerda) para isolar APENAS a vela atual
+            int xMax = (int) (screenWidth * 0.67);
+            int xMin = (int) (screenWidth * 0.35);
             int yIni = (int) (screenHeight * 0.16);
             int yFim = (int) (screenHeight * 0.78);
 
-            int somaY = 0, count = 0;
-            for (int x = xIni; x < xFim; x += 2) {
+            for (int x = xMax; x >= xMin; x -= 2) {
+                int somaY = 0, count = 0;
                 for (int y = yIni; y < yFim; y += 2) {
                     int p = fullBitmap.getPixel(x, y);
                     int r = Color.red(p), g = Color.green(p), b = Color.blue(p);
@@ -672,21 +667,26 @@ public class ScannerService extends Service {
                         count++;
                     }
                 }
+                if (count >= 4) {
+                    fullBitmap.recycle();
+                    return somaY / count;
+                }
             }
             fullBitmap.recycle();
-            return count > 0 ? (somaY / count) : 0;
+            return 0;
         } finally {
             image.close();
         }
     }
 
-    private void verificarResultadoOperacaoCorrigido() {
+    private void verificarResultadoVelaAtualCorrigido() {
         if (jaContabilizouOperacao || precoEntradaY == 0) return;
-        int precoSaidaY = medirPrecoAtualY();
+        int precoSaidaY = medirFechamentoUltimaVelaY();
         if (precoSaidaY == 0) return;
 
+        // No Android: Y menor = preço mais alto (subiu) | Y maior = preço mais baixo (caiu)
         int diferencaY = precoEntradaY - precoSaidaY;
-        if (Math.abs(diferencaY) < 4) return;
+        if (Math.abs(diferencaY) < 3) return;
 
         jaContabilizouOperacao = true;
         if (direcaoOperacaoAtual.equals("COMPRA")) {
@@ -729,8 +729,8 @@ public class ScannerService extends Service {
                     int p = area.getPixel(x, y);
                     int r = Color.red(p), g = Color.green(p), b = Color.blue(p);
 
-                    boolean isVerde = (g > r + 24 && g > b + 24);
-                    boolean isVermelho = (r > g + 24 && r > b + 24);
+                    boolean isVerde = (g > r + 26 && g > b + 26);
+                    boolean isVermelho = (r > g + 26 && r > b + 26);
 
                     if (isVerde || isVermelho) {
                         if (isVerde) pxV++;
@@ -758,7 +758,7 @@ public class ScannerService extends Service {
         }
 
         if (colunasAtivas < 5) {
-            exibirEstadoWait("Gráfico não detectado - aguardando...");
+            exibirEstadoWait("Gráfico não detectado...");
             return;
         }
 
@@ -785,8 +785,8 @@ public class ScannerService extends Service {
         int inclinacao = (cIni > 0 && cFim > 0) ? (yIni / cIni) - (yFim / cFim) : 0;
 
         String trendStr = "Neutra";
-        if (inclinacao > (altura * 0.045)) trendStr = "Alta ▲";
-        else if (inclinacao < -(altura * 0.045)) trendStr = "Baixa ▼";
+        if (inclinacao > (altura * 0.055)) trendStr = "Alta ▲";
+        else if (inclinacao < -(altura * 0.055)) trendStr = "Baixa ▼";
         txtTrend.setText(trendStr);
 
         int idxAtual = colunas - 1;
@@ -827,27 +827,23 @@ public class ScannerService extends Service {
         }
 
         String direcaoEncontrada = "";
-        String padrao = "Sem padrão";
+        String padrao = "Nenhum";
         int score = 0;
 
         if (modoTempo.equals("M5")) {
-            int margemSR = (int) (altura * 0.09);
+            int margemSR = (int) (altura * 0.08);
             boolean tocouSuporte = (atualFundo > 0 && Math.abs(atualFundo - suporteY) <= margemSR);
             boolean tocouResistencia = (atualTopo > 0 && Math.abs(atualTopo - resistenciaY) <= margemSR);
             int alturaVela = Math.max(1, atualFundo - atualTopo);
 
-            if (tocouSuporte && (atualFundo - atualY) > (alturaVela * 0.30)) {
+            if (tocouSuporte && (atualFundo - atualY) > (alturaVela * 0.35)) {
                 direcaoEncontrada = "COMPRA";
                 padrao = "Rejeição Sup.";
                 score = trendStr.equals("Alta ▲") ? 91 : 82;
-            } else if (tocouResistencia && (atualY - atualTopo) > (alturaVela * 0.30)) {
+            } else if (tocouResistencia && (atualY - atualTopo) > (alturaVela * 0.35)) {
                 direcaoEncontrada = "VENDA";
                 padrao = "Rejeição Res.";
                 score = trendStr.equals("Baixa ▼") ? 91 : 82;
-            } else if (leituraManual && !trendStr.equals("Neutra")) {
-                direcaoEncontrada = trendStr.equals("Alta ▲") ? "COMPRA" : "VENDA";
-                padrao = "Tendência M5";
-                score = 78;
             }
         } else {
             if (trendStr.equals("Alta ▲") && dirAtual == 1 && (dirAnt == 1 || leituraManual)) {
@@ -870,7 +866,7 @@ public class ScannerService extends Service {
             if (parecerIACloud.equals("NO") && !leituraManual) {
                 framesConfirmados = 0;
                 direcaoCandidata = "";
-                exibirEstadoWait("Filtro IA bloqueou ruído...");
+                exibirEstadoWait("Filtro IA recusou - aguardando...");
                 return;
             } else if (parecerIACloud.equals("YES")) {
                 score = Math.min(97, score + 4);
@@ -880,7 +876,7 @@ public class ScannerService extends Service {
         if (direcaoEncontrada.isEmpty() || score < 75) {
             framesConfirmados = 0;
             direcaoCandidata = "";
-            exibirEstadoWait("Sem sinal claro - aguardando...");
+            exibirEstadoWait(leituraManual ? "Sem confluência no momento" : "Sem sinal claro - aguardando...");
             return;
         }
 
@@ -888,7 +884,7 @@ public class ScannerService extends Service {
             framesConfirmados++;
         } else {
             direcaoCandidata = direcaoEncontrada;
-            framesConfirmados = 1;
+            framesConfirmados = leituraManual ? 3 : 1;
         }
 
         txtPattern.setText(padrao);
@@ -897,36 +893,36 @@ public class ScannerService extends Service {
         barraForca.setProgress(score);
         txtForcaValor.setText(score + "%");
 
-        // No botão ESCANEAR (leituraManual = true), libera na hora sem exigir espera extra
-        if (!leituraManual) {
-            if (framesConfirmados < 3) {
-                exibirEstadoScanning("Confirmando " + direcaoEncontrada + " (" + framesConfirmados + "/3)");
-                return;
-            }
-            if (!janelaEntrada) {
-                exibirEstadoScanning("Alinhado " + direcaoEncontrada + " • Aguardando vela (" + seg + "s)");
-                return;
-            }
+        int exigido = leituraManual ? 1 : 3;
+        if (framesConfirmados < exigido) {
+            exibirEstadoScanning("Confirmando " + direcaoEncontrada + " (" + framesConfirmados + "/" + exigido + ")");
+            return;
+        }
+
+        if (!leituraManual && !janelaEntrada) {
+            exibirEstadoScanning("Alinhado " + direcaoEncontrada + " • Aguardando vela (" + seg + "s)");
+            return;
         }
 
         sinalTravado = true;
         direcaoOperacaoAtual = direcaoEncontrada;
         jaContabilizouOperacao = false;
-        precoEntradaY = (int) (screenHeight * 0.16) + atualY;
+        int pontoMedido = medirFechamentoUltimaVelaY();
+        precoEntradaY = (pontoMedido > 0) ? pontoMedido : ((int) (screenHeight * 0.16) + atualY);
 
-        int avisoEntrada = (modoTempo.equals("M5") || leituraManual) ? 0 : 2;
+        int avisoEntrada = modoTempo.equals("M5") ? 0 : 2;
         segundosRestantes = expiracaoReal + avisoEntrada;
 
         if (direcaoEncontrada.equals("COMPRA")) {
-            visorBox.setBackground(criarGradiente("#083B24", "#0F6B3E", "#00E676", 20));
+            visorBox.setBackground(criarGradiente("#083B24", "#0F6B3E", "#00E676", 18));
             txtPrincipal.setText("COMPRA");
             txtPrincipal.setTextColor(Color.parseColor("#00E676"));
         } else {
-            visorBox.setBackground(criarGradiente("#3B0D14", "#6E1824", "#FF5252", 20));
+            visorBox.setBackground(criarGradiente("#3B0D14", "#6E1824", "#FF5252", 18));
             txtPrincipal.setText("VENDA");
             txtPrincipal.setTextColor(Color.parseColor("#FF5252"));
         }
-        txtSub.setText(avisoEntrada > 0 ? "Entre em 00:02" : "Entre agora • (" + expiracaoReal + "s)");
+        txtSub.setText(avisoEntrada > 0 ? "Entre em 00:02" : "Entre agora • Mesma vela (" + expiracaoReal + "s)");
     }
 
     private void consultarGeminiCloud(Bitmap area, String direcaoSugerida, String timeframe) {
