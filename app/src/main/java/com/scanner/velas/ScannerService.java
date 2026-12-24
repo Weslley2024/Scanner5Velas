@@ -163,15 +163,18 @@ public class ScannerService extends Service {
         return gd;
     }
 
-    private void iniciarJanelaFlutuante() {
-     return gd;
- }
+            return gd;
+    }
 
- private void iniciarJanelaFlutuante() {
+    private void iniciarJanelaFlutuante() {
+        windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
+        
+
+
      
             private void iniciarJanelaFlutuante() {
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
-        rootView = new LinearLayout(this);
+        
         rootView.setOrientation(LinearLayout.VERTICAL);
 
         // 1. CARD SUPERIOR: WINS / LOSSES LIMPO (Toque longo para zerar)
