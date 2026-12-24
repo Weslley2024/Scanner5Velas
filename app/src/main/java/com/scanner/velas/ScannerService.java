@@ -126,7 +126,47 @@ public class ScannerService extends Service {
         NotificationChannel channel = new NotificationChannel("scanner_kestrel", "Kestrel AI Scanner", NotificationManager.IMPORTANCE_LOW);
         getSystemService(NotificationManager.class).createNotificationChannel(channel);
         Notification notification = new Notification.Builder(this, "scanner_kestrel")
-                .setContentTitle("KESTREL SCANNER IA • Ativo")
+                                .setContentTitle("KESTREL SCANNER IA • Ativo")
+                .setSmallIcon(android.R.drawable.ic_menu_compass)
+                .build();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+        } else {
+            startForeground(1, notification);
+        }
+    }
+
+    private void configurarCaptura() {
+        DisplayMetrics metrics = getResources().getDisplayMetrics();
+        screenWidth = metrics.widthPixels;
+        screenHeight = metrics.heightPixels;
+        screenDensity = metrics.densityDpi;
+        imageReader = ImageReader.newInstance(screenWidth, screenHeight, PixelFormat.RGBA_8888, 2);
+        virtualDisplay = mediaProjection.createVirtualDisplay("ScreenCapture",
+                screenWidth, screenHeight, screenDensity,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                imageReader.getSurface(), null, null);
+    }
+
+    private GradientDrawable criarCard(String corFundo, String corBorda, int raio) {
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor(Color.parseColor(corFundo));
+        gd.setStroke(2, Color.parseColor(corBorda));
+        gd.setCornerRadius(raio);
+        return gd;
+    }
+
+    private GradientDrawable criarGradiente(String cor1, String cor2, String corBorda, int raio) {
+        GradientDrawable gd = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{Color.parseColor(cor1), Color.parseColor(cor2)});
+        gd.setStroke(2, Color.parseColor(corBorda));
+        gd.setCornerRadius(raio);
+        return gd;
+    }
+
+    private void iniciarJanelaFlutuante() {
+
             private void iniciarJanelaFlutuante() {
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
         rootView = new LinearLayout(this);
