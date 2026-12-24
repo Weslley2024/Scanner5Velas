@@ -243,11 +243,234 @@ public class ScannerService extends Service {
 
         LinearLayout topo = new LinearLayout(this);
         topo.setOrientation(LinearLayout.HORIZONTAL);
-             txtQuality.setTextColor(Color.parseColor("#90A4AE"));
- }
+                    topo.setGravity(Gravity.CENTER_VERTICAL);
 
- private void iniciarRelogioEControle() {
-     
+        TextView marca = new TextView(this);
+        marca.setText("KESTREL SCANNER");
+        marca.setTextColor(Color.WHITE);
+        marca.setTextSize(9);
+        marca.setTypeface(null, Typeface.BOLD);
+        marca.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        txtLiveBadge = new TextView(this);
+        txtLiveBadge.setText("● LIVE");
+        txtLiveBadge.setTextColor(Color.parseColor("#00E676"));
+        txtLiveBadge.setTextSize(8);
+        txtLiveBadge.setTypeface(null, Typeface.BOLD);
+        txtLiveBadge.setBackground(criarCard("#0D2B22", "#00E676", 8));
+        txtLiveBadge.setPadding(7, 2, 7, 2);
+
+        txtRelogio = new TextView(this);
+        txtRelogio.setText("00:00:00");
+        txtRelogio.setTextColor(Color.parseColor("#8FA3B0"));
+        txtRelogio.setTextSize(9);
+        txtRelogio.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        LinearLayout.LayoutParams relLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        relLp.setMargins(6, 0, 4, 0);
+        txtRelogio.setLayoutParams(relLp);
+
+        TextView btnFechar = new TextView(this);
+        btnFechar.setText("✕");
+        btnFechar.setTextColor(Color.parseColor("#8FA3B0"));
+        btnFechar.setTextSize(12);
+        btnFechar.setPadding(4, 0, 2, 0);
+        btnFechar.setOnClickListener(v -> stopSelf());
+
+        topo.addView(marca);
+        topo.addView(txtLiveBadge);
+        topo.addView(txtRelogio);
+        topo.addView(btnFechar);
+        painel.addView(topo);
+
+        LinearLayout rowTempoIA = new LinearLayout(this);
+        rowTempoIA.setOrientation(LinearLayout.HORIZONTAL);
+        rowTempoIA.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rtLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rtLp.setMargins(0, 7, 0, 7);
+        rowTempoIA.setLayoutParams(rtLp);
+
+        btn10s = criarBotaoTempo("10s", false);
+        btnM1 = criarBotaoTempo("M1", true);
+        btnM5 = criarBotaoTempo("M5", false);
+
+        btn10s.setOnClickListener(v -> selecionarTempo("10s", 10));
+        btnM1.setOnClickListener(v -> selecionarTempo("M1", 60));
+        btnM5.setOnClickListener(v -> selecionarTempo("M5", 300));
+
+        txtStatusIA = new TextView(this);
+        boolean iaCloudAtiva = (GEMINI_API_KEY != null && !GEMINI_API_KEY.trim().isEmpty());
+        txtStatusIA.setText(iaCloudAtiva ? "IA: CLOUD" : "IA: LOCAL");
+        txtStatusIA.setTextColor(iaCloudAtiva ? Color.parseColor("#00E5FF") : Color.parseColor("#8FA3B0"));
+        txtStatusIA.setTextSize(8);
+        txtStatusIA.setTypeface(null, Typeface.BOLD);
+        txtStatusIA.setGravity(Gravity.CENTER);
+        txtStatusIA.setBackground(criarCard("#132029", "#243B4A", 8));
+        txtStatusIA.setPadding(6, 4, 6, 4);
+
+        LinearLayout.LayoutParams tLp1 = new LinearLayout.LayoutParams(0, 44, 1f);
+        LinearLayout.LayoutParams tLp2 = new LinearLayout.LayoutParams(0, 44, 1f);
+        tLp2.setMargins(4, 0, 4, 0);
+        LinearLayout.LayoutParams tLp3 = new LinearLayout.LayoutParams(0, 44, 1f);
+        LinearLayout.LayoutParams iaLp = new LinearLayout.LayoutParams(0, 44, 1.3f);
+        iaLp.setMargins(6, 0, 0, 0);
+
+        rowTempoIA.addView(btn10s, tLp1);
+        rowTempoIA.addView(btnM1, tLp2);
+        rowTempoIA.addView(btnM5, tLp3);
+        rowTempoIA.addView(txtStatusIA, iaLp);
+        painel.addView(rowTempoIA);
+
+        visorBox = new LinearLayout(this);
+        visorBox.setOrientation(LinearLayout.VERTICAL);
+        visorBox.setGravity(Gravity.CENTER);
+        visorBox.setBackground(criarGradiente("#0E2930", "#11383D", "#00E5FF", 16));
+        visorBox.setPadding(10, 12, 10, 12);
+
+        txtPrincipal = new TextView(this);
+        txtPrincipal.setText("WAIT");
+        txtPrincipal.setTextColor(Color.WHITE);
+        txtPrincipal.setTextSize(19);
+        txtPrincipal.setTypeface(null, Typeface.BOLD);
+        txtPrincipal.setGravity(Gravity.CENTER);
+
+        txtSub = new TextView(this);
+        txtSub.setText("No clear signal - waiting...");
+        txtSub.setTextColor(Color.parseColor("#B0C4CE"));
+        txtSub.setTextSize(9);
+        txtSub.setGravity(Gravity.CENTER);
+
+        visorBox.addView(txtPrincipal);
+        visorBox.addView(txtSub);
+        painel.addView(visorBox);
+
+        LinearLayout rowForca = new LinearLayout(this);
+        rowForca.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rfLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rfLp.setMargins(2, 7, 2, 2);
+        rowForca.setLayoutParams(rfLp);
+
+        TextView lblForca = new TextView(this);
+        lblForca.setText("Signal strength");
+        lblForca.setTextColor(Color.parseColor("#8FA3B0"));
+        lblForca.setTextSize(8);
+        lblForca.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        txtForcaValor = new TextView(this);
+        txtForcaValor.setText("0%");
+        txtForcaValor.setTextColor(Color.parseColor("#00E676"));
+        txtForcaValor.setTextSize(8);
+        txtForcaValor.setTypeface(null, Typeface.BOLD);
+
+        rowForca.addView(lblForca);
+        rowForca.addView(txtForcaValor);
+        painel.addView(rowForca);
+
+        barraForca = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        barraForca.setMax(100);
+        barraForca.setProgress(0);
+        painel.addView(barraForca);
+
+        LinearLayout rowWeak = new LinearLayout(this);
+        rowWeak.setOrientation(LinearLayout.HORIZONTAL);
+        rowWeak.setGravity(Gravity.END);
+        txtWeakTag = new TextView(this);
+        txtWeakTag.setText("weak 30");
+        txtWeakTag.setTextColor(Color.parseColor("#607D8B"));
+        txtWeakTag.setTextSize(7);
+        rowWeak.addView(txtWeakTag);
+        painel.addView(rowWeak);
+
+        LinearLayout grid1 = new LinearLayout(this);
+        grid1.setOrientation(LinearLayout.HORIZONTAL);
+        txtTrend = criarCardDiagnostico(grid1, "Trend", "Neutral");
+        txtLastCandle = criarCardDiagnostico(grid1, "Last candle", "--");
+        painel.addView(grid1);
+
+        LinearLayout grid2 = new LinearLayout(this);
+        grid2.setOrientation(LinearLayout.HORIZONTAL);
+        txtPattern = criarCardDiagnostico(grid2, "Pattern", "No pattern");
+        txtQuality = criarCardDiagnostico(grid2, "Quality", "Low");
+        painel.addView(grid2);
+
+        LinearLayout rowBotoes = new LinearLayout(this);
+        rowBotoes.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rbLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rbLp.setMargins(0, 8, 0, 0);
+        rowBotoes.setLayoutParams(rbLp);
+
+        btnScan = new Button(this);
+        btnScan.setText("SCAN");
+        btnScan.setTextColor(Color.WHITE);
+        btnScan.setTextSize(10);
+        btnScan.setPadding(0, 0, 0, 0);
+        btnScan.setTypeface(null, Typeface.BOLD);
+        btnScan.setBackground(criarGradiente("#10323A", "#174B56", "#00E5FF", 14));
+        btnScan.setLayoutParams(new LinearLayout.LayoutParams(0, 62, 1.3f));
+        btnScan.setOnClickListener(v -> {
+            if (sinalTravado) return;
+            emCooldown = false;
+            framesConfirmados = 0;
+            direcaoCandidata = "";
+            parecerIACloud = "";
+            capturarEAnalisar(true);
+        });
+
+        btnAuto = new Button(this);
+        btnAuto.setText("AUTO: OFF");
+        btnAuto.setTextColor(Color.WHITE);
+        btnAuto.setTextSize(9);
+        btnAuto.setPadding(0, 0, 0, 0);
+        btnAuto.setTypeface(null, Typeface.BOLD);
+        btnAuto.setBackground(criarCard("#16232B", "#2B404E", 14));
+        LinearLayout.LayoutParams autoLp = new LinearLayout.LayoutParams(0, 62, 1f);
+        autoLp.setMargins(6, 0, 0, 0);
+        btnAuto.setLayoutParams(autoLp);
+        btnAuto.setOnClickListener(v -> {
+            escaneandoAuto = !escaneandoAuto;
+            btnAuto.setText(escaneandoAuto ? "AUTO: ON" : "AUTO: OFF");
+            btnAuto.setBackground(criarCard(escaneandoAuto ? "#00E676" : "#16232B", "#2B404E", 14));
+            btnAuto.setTextColor(escaneandoAuto ? Color.BLACK : Color.WHITE);
+            if (escaneandoAuto) {
+                loopAuto();
+            } else if (!sinalTravado) {
+                exibirEstadoWait("Auto paused - waiting...");
+            }
+        });
+
+        rowBotoes.addView(btnScan);
+        rowBotoes.addView(btnAuto);
+        painel.addView(rowBotoes);
+
+        rootView.addView(painel);
+
+        int layoutFlag = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_PHONE;
+
+        WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                layoutFlag,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT);
+        params.gravity = Gravity.TOP | Gravity.END;
+        params.x = 18;
+        params.y = 140;
+
+        View.OnTouchListener dragListener = new View.OnTouchListener() {
+            private int initialX, initialY;
+            private float initialTouchX, initialTouchY;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                switch (event.getAction()) {
+                    case MotionEvent.ACTION_DOWN:
+                        initialX = params.x;
+                        initialY = params.y;
+                        initialTouchX = event.getRawX();
+                        initialTouchY = event.getRawY();
+                        return true;
+ 
     private void iniciarRelogioEControle() {
         final SimpleDateFormat sdf = new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
         handler.postDelayed(new Runnable() {
