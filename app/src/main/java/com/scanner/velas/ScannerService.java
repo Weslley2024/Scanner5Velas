@@ -243,7 +243,11 @@ public class ScannerService extends Service {
 
         LinearLayout topo = new LinearLayout(this);
         topo.setOrientation(LinearLayout.HORIZONTAL);
-        
+             txtQuality.setTextColor(Color.parseColor("#90A4AE"));
+ }
+
+ private void iniciarRelogioEControle() {
+     
     private void iniciarRelogioEControle() {
         final SimpleDateFormat sdf = new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
         handler.postDelayed(new Runnable() {
