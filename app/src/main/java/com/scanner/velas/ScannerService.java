@@ -54,7 +54,7 @@ import org.json.JSONObject;
 public class ScannerService extends Service {
 
     // Cole sua chave gratuita do Google AI Studio dentro das aspas abaixo para ativar a IA Cloud Online
-    private static final String GEMINI_API_KEY = "";
+    private static final String GEMINI_API_KEY = "AQ.Ab8RN6KwTa0Y52wFw8cy7G-ZCEJ1GDMmN4FOaibpKkWX_y7R6Q";
 
     private WindowManager windowManager;
     private WindowManager.LayoutParams windowParams;
