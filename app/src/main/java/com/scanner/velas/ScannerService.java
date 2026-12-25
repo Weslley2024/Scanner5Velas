@@ -664,3 +664,615 @@ public class ScannerService extends Service {
         txtQuality.setText("Baixa");
         txtQuality.setTextColor(Color.parseColor("#90A4AE"));
     }
+    private void iniciarRelogioEControle() {
+        final SimpleDateFormat sdf = new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (txtRelogio != null) {
+                    txtRelogio.setText("RELOGIO: " + sdf.format(new Date()));
+                }
+
+                if (sinalTravado && segundosRestantes > 0) {
+                    segundosRestantes--;
+                    if (segundosRestantes > tempoExpiracaoAtual) {
+                        int aviso = segundosRestantes - tempoExpiracaoAtual;
+                        visorBox.setBackground(criarGradiente("#3B2D08", "#6B510E", "#FFD600", 14));
+                        txtPrincipal.setText("PREPARE " + (direcaoOperacaoAtual.equals("BUY") ? "COMPRA" : "VENDA"));
+                        txtPrincipal.setTextColor(Color.parseColor("#FFD600"));
+                        txtSub.setText("Entre em 00:0" + aviso + " (" + modoTempo + ")");
+                    } else {
+                        if (direcaoOperacaoAtual.equals("BUY")) {
+                            visorBox.setBackground(criarGradiente("#083B24", "#0F6B3E", "#00E676", 14));
+                            txtPrincipal.setText("COMPRA");
+                            txtPrincipal.setTextColor(Color.parseColor("#00E676"));
+                        } else {
+                            visorBox.setBackground(criarGradiente("#3B0D14", "#6E1824", "#FF5252", 14));
+                            txtPrincipal.setText("VENDA");
+                            txtPrincipal.setTextColor(Color.parseColor("#FF5252"));
+                        }
+                        txtSub.setText("Operando (" + modoTempo + ") - Restam " + segundosRestantes + "s");
+                    }
+
+                    if (segundosRestantes == 0) {
+                        if (placarAutomatico) {
+                            verificarResultadoOperacaoReal();
+                        }
+                        sinalTravado = false;
+                        emCooldown = true;
+                        segundosCooldown = modoTempo.equals("M5") ? 25 : (modoTempo.equals("M1") ? 12 : 5);
+                        exibirEstadoWait("Pausa anti-ruido (" + segundosCooldown + "s)...");
+                    }
+                } else if (emCooldown && segundosCooldown > 0) {
+                    segundosCooldown--;
+                    txtSub.setText("Aguardando proxima vela (" + segundosCooldown + "s)...");
+                    if (segundosCooldown == 0) {
+                        emCooldown = false;
+                        framesConfirmados = 0;
+                        direcaoCandidata = "";
+                        exibirEstadoWait("Sem sinal claro - aguardando...");
+                    }
+                }
+
+                handler.postDelayed(this, 1000);
+            }
+        }, 250);
+    }
+
+    private void loopAuto() {
+        if (!escaneandoAuto) return;
+        if (!sinalTravado && !emCooldown) {
+            capturarEAnalisar(false);
+        }
+        handler.postDelayed(this::loopAuto, 700);
+    }
+
+    private boolean estaDentroDoPainel(int x, int y) {
+        if (rootView == null || rootView.getWidth() == 0) return false;
+        int[] loc = new int[2];
+        rootView.getLocationOnScreen(loc);
+        return x >= (loc[0] - 8) && x <= (loc[0] + rootView.getWidth() + 8)
+                && y >= (loc[1] - 8) && y <= (loc[1] + rootView.getHeight() + 8);
+    }
+
+    private boolean isCandleAlta(int r, int g, int b) {
+        return (g > r + 22 && g > b + 15) || (g > 130 && b > 130 && r < 95);
+    }
+
+    private boolean isCandleBaixa(int r, int g, int b) {
+        return (r > g + 22 && r > b + 15) || (r > 150 && g < 100 && b < 110);
+    }
+
+    private void capturarEAnalisar(boolean leituraManual) {
+        if (imageReader == null) return;
+        Image image = imageReader.acquireLatestImage();
+        if (image == null) return;
+        try {
+            Image.Plane plane = (Image.Plane) Arrays.asList(image.getPlanes()).get(0);
+            ByteBuffer buffer = plane.getBuffer();
+            int pixelStride = plane.getPixelStride();
+            int rowStride = plane.getRowStride();
+            int rowPadding = rowStride - pixelStride * screenWidth;
+
+            Bitmap fullBitmap = Bitmap.createBitmap(screenWidth + rowPadding / pixelStride, screenHeight, Bitmap.Config.ARGB_8888);
+            fullBitmap.copyPixelsFromBuffer(buffer);
+
+            long agora = System.currentTimeMillis();
+            if (GEMINI_API_KEY != null && !GEMINI_API_KEY.trim().isEmpty() && (agora - ultimaLeituraParMs > 12000 || leituraManual)) {
+                ultimaLeituraParMs = agora;
+                detectarParECorretora(fullBitmap);
+            }
+
+            boolean paisagem = screenWidth > screenHeight;
+            int x = paisagem ? (int) (screenWidth * 0.04) : (int) (screenWidth * 0.03);
+            int y = paisagem ? (int) (screenHeight * 0.14) : (int) (screenHeight * 0.18);
+            int w = paisagem ? (int) (screenWidth * 0.68) : (int) (screenWidth * 0.82);
+            int h = paisagem ? (int) (screenHeight * 0.68) : (int) (screenHeight * 0.54);
+
+            if (w > 40 && h > 40) {
+                Bitmap recorte = Bitmap.createBitmap(fullBitmap, x, y, w, h);
+                analisarGraficoUniversal(recorte, x, y, leituraManual);
+                recorte.recycle();
+            }
+            fullBitmap.recycle();
+        } finally {
+            image.close();
+        }
+    }
+
+    private int medirPrecoPontaDireitaY() {
+        if (imageReader == null) return 0;
+        Image image = imageReader.acquireLatestImage();
+        if (image == null) return 0;
+        try {
+            Image.Plane plane = (Image.Plane) Arrays.asList(image.getPlanes()).get(0);
+            ByteBuffer buffer = plane.getBuffer();
+            int pixelStride = plane.getPixelStride();
+            int rowStride = plane.getRowStride();
+            int rowPadding = rowStride - pixelStride * screenWidth;
+
+            Bitmap fullBitmap = Bitmap.createBitmap(screenWidth + rowPadding / pixelStride, screenHeight, Bitmap.Config.ARGB_8888);
+            fullBitmap.copyPixelsFromBuffer(buffer);
+
+            boolean paisagem = screenWidth > screenHeight;
+            int xIni = paisagem ? (int) (screenWidth * 0.56) : (int) (screenWidth * 0.68);
+            int xFim = paisagem ? (int) (screenWidth * 0.72) : (int) (screenWidth * 0.85);
+            int yIni = paisagem ? (int) (screenHeight * 0.14) : (int) (screenHeight * 0.18);
+            int yFim = paisagem ? (int) (screenHeight * 0.82) : (int) (screenHeight * 0.72);
+
+            int ultimaColunaX = -1;
+            for (int x = xFim - 2; x >= xIni; x -= 2) {
+                int hits = 0;
+                for (int y = yIni; y < yFim; y += 3) {
+                    if (estaDentroDoPainel(x, y)) continue;
+                    int p = fullBitmap.getPixel(x, y);
+                    int r = Color.red(p), g = Color.green(p), b = Color.blue(p);
+                    if (isCandleAlta(r, g, b) || isCandleBaixa(r, g, b)) {
+                        hits++;
+                    }
+                }
+                if (hits >= 3) {
+                    ultimaColunaX = x;
+                    break;
+                }
+            }
+
+            int resultadoY = 0;
+            if (ultimaColunaX > 0) {
+                int somaY = 0, count = 0;
+                for (int x = Math.max(xIni, ultimaColunaX - 6); x <= ultimaColunaX; x += 2) {
+                    for (int y = yIni; y < yFim; y += 2) {
+                        if (estaDentroDoPainel(x, y)) continue;
+                        int p = fullBitmap.getPixel(x, y);
+                        int r = Color.red(p), g = Color.green(p), b = Color.blue(p);
+                        if (isCandleAlta(r, g, b) || isCandleBaixa(r, g, b)) {
+                            somaY += y;
+                            count++;
+                        }
+                    }
+                }
+                if (count > 0) resultadoY = somaY / count;
+            }
+            fullBitmap.recycle();
+            return resultadoY;
+        } finally {
+            image.close();
+        }
+    }
+
+    private void verificarResultadoOperacaoReal() {
+        if (jaContabilizouOperacao || precoEntradaY == 0) return;
+        int precoSaidaY = medirPrecoPontaDireitaY();
+        if (precoSaidaY == 0) return;
+
+        int diferencaY = precoEntradaY - precoSaidaY;
+        if (Math.abs(diferencaY) < 3) return;
+
+        jaContabilizouOperacao = true;
+        if (direcaoOperacaoAtual.equals("BUY")) {
+            if (precoSaidaY < precoEntradaY) {
+                wins++;
+            } else {
+                losses++;
+            }
+        } else if (direcaoOperacaoAtual.equals("SELL")) {
+            if (precoSaidaY > precoEntradaY) {
+                wins++;
+            } else {
+                losses++;
+            }
+        }
+        atualizarPlacar();
+    }
+
+    private void analisarGraficoUniversal(Bitmap area, int offsetX, int offsetY, boolean leituraManual) {
+        int largura = area.getWidth();
+        int altura = area.getHeight();
+        int colunas = 18;
+        int fatia = largura / colunas;
+
+        SparseIntArray dir = new SparseIntArray();
+        SparseIntArray centroY = new SparseIntArray();
+        SparseIntArray topoY = new SparseIntArray();
+        SparseIntArray fundoY = new SparseIntArray();
+        SparseIntArray corpoPx = new SparseIntArray();
+
+        int resistenciaForteY = altura;
+        int suporteForteY = 0;
+        int colunasAtivas = 0;
+
+        for (int i = 0; i < colunas; i++) {
+            int pxV = 0, pxR = 0, somaY = 0, totalPx = 0;
+            int minY = altura, maxY = 0;
+
+            for (int x = i * fatia + 2; x < (i + 1) * fatia - 2; x += 2) {
+                for (int y = 4; y < altura - 4; y += 2) {
+                    if (estaDentroDoPainel(offsetX + x, offsetY + y)) continue;
+                    int p = area.getPixel(x, y);
+                    int r = Color.red(p), g = Color.green(p), b = Color.blue(p);
+
+                    boolean alta = isCandleAlta(r, g, b);
+                    boolean baixa = isCandleBaixa(r, g, b);
+
+                    if (alta || baixa) {
+                        if (alta) pxV++;
+                        else pxR++;
+                        somaY += y;
+                        totalPx++;
+                        if (y < minY) minY = y;
+                        if (y > maxY) maxY = y;
+                    }
+                }
+            }
+
+            if (totalPx > 5) {
+                colunasAtivas++;
+                dir.put(i, (pxV >= pxR) ? 1 : -1);
+                centroY.put(i, somaY / totalPx);
+                topoY.put(i, minY);
+                fundoY.put(i, maxY);
+                corpoPx.put(i, totalPx);
+
+                if (i < colunas - 2) {
+                    if (minY < resistenciaForteY) resistenciaForteY = minY;
+                    if (maxY > suporteForteY) suporteForteY = maxY;
+                }
+            }
+        }
+
+        if (colunasAtivas < 6) {
+            exibirEstadoWait("Grafico nao detectado - aguardando...");
+            return;
+        }
+
+        int margemSR = (int) (altura * 0.065);
+        int toquesResistencia = 0;
+        int toquesSuporte = 0;
+        for (int i = 0; i < colunas - 2; i++) {
+            if (topoY.get(i) > 0 && Math.abs(topoY.get(i) - resistenciaForteY) <= margemSR) toquesResistencia++;
+            if (fundoY.get(i) > 0 && Math.abs(fundoY.get(i) - suporteForteY) <= margemSR) toquesSuporte++;
+        }
+
+        int alternancias = 0;
+        int dirAntLoop = 0;
+        for (int i = colunas - 9; i < colunas; i++) {
+            int d = dir.get(i);
+            if (d != 0) {
+                if (dirAntLoop != 0 && d != dirAntLoop) alternancias++;
+                dirAntLoop = d;
+            }
+        }
+
+        int yIni = 0, cIni = 0;
+        for (int i = 2; i <= 7; i++) {
+            if (centroY.get(i) > 0) { yIni += centroY.get(i); cIni++; }
+        }
+        int yFim = 0, cFim = 0;
+        for (int i = 11; i <= 16; i++) {
+            if (centroY.get(i) > 0) { yFim += centroY.get(i); cFim++; }
+        }
+        int inclinacao = (cIni > 0 && cFim > 0) ? (yIni / cIni) - (yFim / cFim) : 0;
+
+        String trendStr = "Neutra";
+        if (inclinacao > (altura * 0.06)) trendStr = "Alta Forte";
+        else if (inclinacao > (altura * 0.03)) trendStr = "Alta";
+        else if (inclinacao < -(altura * 0.06)) trendStr = "Baixa Forte";
+        else if (inclinacao < -(altura * 0.03)) trendStr = "Baixa";
+        txtTrend.setText(trendStr);
+
+        int idxAtual = colunas - 1;
+        int idxAnt = colunas - 2;
+        int idxAnt2 = colunas - 3;
+        int dirAtual = dir.get(idxAtual);
+        int dirAnt = dir.get(idxAnt);
+        int dirAnt2 = dir.get(idxAnt2);
+        int atualY = centroY.get(idxAtual);
+        int atualTopo = topoY.get(idxAtual);
+        int atualFundo = fundoY.get(idxAtual);
+        int alturaVelaAtual = Math.max(1, atualFundo - atualTopo);
+        boolean altaVolatilidade = alturaVelaAtual > (altura * 0.34);
+
+        txtLastCandle.setText(dirAtual == 1 ? "Alta" : (dirAtual == -1 ? "Baixa" : "--"));
+        txtLastCandle.setTextColor(dirAtual == 1 ? Color.parseColor("#00E676") : Color.parseColor("#FF5252"));
+
+        Calendar cal = Calendar.getInstance();
+        int seg = cal.get(Calendar.SECOND);
+        int min = cal.get(Calendar.MINUTE);
+
+        String direcaoEncontrada = "";
+        String estrategia = "Nenhum";
+        int score = 0;
+        int expiracaoReal = tempoExpiracaoAtual;
+        int avisoAntecipadoSeg = 0;
+
+        if (modoTempo.equals("10s")) {
+            expiracaoReal = 10;
+            if (alternancias <= 3 && !altaVolatilidade) {
+                if (trendStr.startsWith("Alta") && dirAtual == 1 && dirAnt == 1 && dirAnt2 == 1) {
+                    direcaoEncontrada = "BUY";
+                    estrategia = "Fluxo 10s";
+                    score = 88;
+                    avisoAntecipadoSeg = 2;
+                } else if (trendStr.startsWith("Baixa") && dirAtual == -1 && dirAnt == -1 && dirAnt2 == -1) {
+                    direcaoEncontrada = "SELL";
+                    estrategia = "Fluxo 10s";
+                    score = 88;
+                    avisoAntecipadoSeg = 2;
+                }
+            }
+        } else if (modoTempo.equals("M1")) {
+            boolean isPocket = corretoraAtual.toUpperCase(Locale.ROOT).contains("POCKET");
+            expiracaoReal = (mercadoAberto && isPocket) ? 120 : 60;
+
+            boolean tocouSupForte = (toquesSuporte >= 2 && atualFundo > 0 && Math.abs(atualFundo - suporteForteY) <= margemSR);
+            boolean tocouResForte = (toquesResistencia >= 2 && atualTopo > 0 && Math.abs(atualTopo - resistenciaForteY) <= margemSR);
+
+            if (seg >= 18 && seg <= 32 && !altaVolatilidade) {
+                if (tocouSupForte && (atualFundo - atualY) > (alturaVelaAtual * 0.36)) {
+                    direcaoEncontrada = "BUY";
+                    estrategia = "Retracao S/R";
+                    score = 89;
+                    avisoAntecipadoSeg = 3;
+                } else if (tocouResForte && (atualY - atualTopo) > (alturaVelaAtual * 0.36)) {
+                    direcaoEncontrada = "SELL";
+                    estrategia = "Retracao S/R";
+                    score = 89;
+                    avisoAntecipadoSeg = 3;
+                }
+            }
+
+            if (direcaoEncontrada.isEmpty() && alternancias <= 3 && !altaVolatilidade && (seg >= 52 || leituraManual)) {
+                if (trendStr.equals("Alta Forte") && dirAtual == 1 && dirAnt == 1 && !tocouResForte) {
+                    direcaoEncontrada = "BUY";
+                    estrategia = "Fluxo M1";
+                    score = 87;
+                    avisoAntecipadoSeg = leituraManual ? 2 : Math.max(2, 60 - seg);
+                } else if (trendStr.equals("Baixa Forte") && dirAtual == -1 && dirAnt == -1 && !tocouSupForte) {
+                    direcaoEncontrada = "SELL";
+                    estrategia = "Fluxo M1";
+                    score = 87;
+                    avisoAntecipadoSeg = leituraManual ? 2 : Math.max(2, 60 - seg);
+                }
+            }
+        } else if (modoTempo.equals("M5")) {
+            int restoMin = min % 5;
+            int segRestantesVelaM5 = ((4 - restoMin) * 60) + (60 - seg);
+            expiracaoReal = segRestantesVelaM5;
+
+            boolean tocouSupForte = (toquesSuporte >= 2 && atualFundo > 0 && Math.abs(atualFundo - suporteForteY) <= margemSR);
+            boolean tocouResForte = (toquesResistencia >= 2 && atualTopo > 0 && Math.abs(atualTopo - resistenciaForteY) <= margemSR);
+
+            if ((segRestantesVelaM5 >= 45 && segRestantesVelaM5 <= 150) || leituraManual) {
+                if (tocouSupForte && (atualFundo - atualY) > (alturaVelaAtual * 0.35)) {
+                    direcaoEncontrada = "BUY";
+                    estrategia = "Retracao S/R M5";
+                    score = 92;
+                    avisoAntecipadoSeg = 4;
+                } else if (tocouResForte && (atualY - atualTopo) > (alturaVelaAtual * 0.35)) {
+                    direcaoEncontrada = "SELL";
+                    estrategia = "Retracao S/R M5";
+                    score = 92;
+                    avisoAntecipadoSeg = 4;
+                }
+            }
+
+            if (direcaoEncontrada.isEmpty() && alternancias <= 2 && !altaVolatilidade && !tocouSupForte && !tocouResForte) {
+                if ((segRestantesVelaM5 >= 180 && segRestantesVelaM5 <= 285) || leituraManual) {
+                    if (trendStr.equals("Alta Forte") && dirAtual == 1 && dirAnt == 1 && dirAnt2 == 1) {
+                        direcaoEncontrada = "BUY";
+                        estrategia = "Fluxo Vela M5";
+                        score = 89;
+                        avisoAntecipadoSeg = 4;
+                    } else if (trendStr.equals("Baixa Forte") && dirAtual == -1 && dirAnt == -1 && dirAnt2 == -1) {
+                        direcaoEncontrada = "SELL";
+                        estrategia = "Fluxo Vela M5";
+                        score = 89;
+                        avisoAntecipadoSeg = 4;
+                    }
+                }
+            }
+        }
+
+        if (!direcaoEncontrada.isEmpty() && GEMINI_API_KEY != null && !GEMINI_API_KEY.trim().isEmpty()) {
+            long agora = System.currentTimeMillis();
+            if (agora - ultimaChamadaIAMs > 11000) {
+                ultimaChamadaIAMs = agora;
+                consultarGeminiCloud(area, direcaoEncontrada, estrategia, modoTempo);
+            }
+            if (parecerIACloud.equals("NO")) {
+                framesConfirmados = 0;
+                direcaoCandidata = "";
+                exibirEstadoWait("IA bloqueou ruido - aguardando...");
+                return;
+            } else if (parecerIACloud.equals("YES")) {
+                score = Math.min(98, score + 4);
+            }
+        }
+
+        if (direcaoEncontrada.isEmpty() || score < 80) {
+            framesConfirmados = 0;
+            direcaoCandidata = "";
+            exibirEstadoWait("Sem sinal claro - aguardando...");
+            return;
+        }
+
+        if (direcaoEncontrada.equals(direcaoCandidata)) {
+            framesConfirmados++;
+        } else {
+            direcaoCandidata = direcaoEncontrada;
+            framesConfirmados = 1;
+        }
+
+        txtPattern.setText(estrategia);
+        txtQuality.setText(score >= 88 ? "Alta" : "Media");
+        txtQuality.setTextColor(score >= 88 ? Color.parseColor("#00E676") : Color.parseColor("#FFD600"));
+        barraForca.setProgress(score);
+        txtForcaValor.setText(score + "%");
+
+        int exigido = leituraManual ? 1 : 2;
+        if (framesConfirmados < exigido) {
+            exibirEstadoScanning("Confirmando " + estrategia + " (" + framesConfirmados + "/" + exigido + ")");
+            return;
+        }
+
+        sinalTravado = true;
+        direcaoOperacaoAtual = direcaoEncontrada;
+        jaContabilizouOperacao = false;
+        tempoExpiracaoAtual = expiracaoReal;
+        precoEntradaY = offsetY + atualY;
+        segundosRestantes = expiracaoReal + avisoAntecipadoSeg;
+
+        if (avisoAntecipadoSeg > 0) {
+            visorBox.setBackground(criarGradiente("#3B2D08", "#6B510E", "#FFD600", 14));
+            txtPrincipal.setText("PREPARE " + (direcaoEncontrada.equals("BUY") ? "COMPRA" : "VENDA"));
+            txtPrincipal.setTextColor(Color.parseColor("#FFD600"));
+            txtSub.setText("Entre em 00:0" + avisoAntecipadoSeg + " (" + estrategia + ")");
+        } else {
+            if (direcaoEncontrada.equals("BUY")) {
+                visorBox.setBackground(criarGradiente("#083B24", "#0F6B3E", "#00E676", 14));
+                txtPrincipal.setText("COMPRA");
+                txtPrincipal.setTextColor(Color.parseColor("#00E676"));
+            } else {
+                visorBox.setBackground(criarGradiente("#3B0D14", "#6E1824", "#FF5252", 14));
+                txtPrincipal.setText("VENDA");
+                txtPrincipal.setTextColor(Color.parseColor("#FF5252"));
+            }
+            txtSub.setText("Entre agora (" + expiracaoReal + "s)");
+        }
+    }
+
+    private void detectarParECorretora(Bitmap fullBitmap) {
+        int wCrop = (int) (screenWidth * 0.55);
+        int hCrop = (int) (screenHeight * 0.22);
+        if (wCrop < 50 || hCrop < 30) return;
+        Bitmap topoCrop = Bitmap.createBitmap(fullBitmap, 0, 0, wCrop, hCrop);
+        iaExecutor.execute(() -> {
+            try {
+                Bitmap reduzida = Bitmap.createScaledBitmap(topoCrop, 360, 140, true);
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                reduzida.compress(Bitmap.CompressFormat.JPEG, 72, baos);
+                String base64Img = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+                reduzida.recycle();
+                topoCrop.recycle();
+
+                String prompt = "Identify the binary options broker name and the full trading asset pair shown at the top of this screen (example: Pocket Option|EUR/USD OTC or Quotex|GBP/JPY). Reply ONLY in format BROKER|ASSET.";
+                String resposta = chamarGeminiAPI(prompt, base64Img);
+                if (resposta != null && resposta.contains("|")) {
+                    String[] partes = resposta.split(java.util.regex.Pattern.quote("|"));
+                    if (partes.length >= 2) {
+                        final String broker = partes[0].replaceAll("[^a-zA-Z0-9 /.-]", "").trim();
+                        final String par = partes[1].replaceAll("[^a-zA-Z0-9 /.-]", "").trim();
+                        if (!par.isEmpty()) {
+                            corretoraAtual = broker.isEmpty() ? "UNIVERSAL" : broker;
+                            parMoedaAtual = par;
+                            handler.post(() -> {
+                                if (txtParMoeda != null) {
+                                    txtParMoeda.setText("PAR: " + parMoedaAtual);
+                                }
+                            });
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    private void consultarGeminiCloud(Bitmap area, String direcaoSugerida, String estrategia, String timeframe) {
+        Bitmap copy = area.copy(Bitmap.Config.ARGB_8888, false);
+        iaExecutor.execute(() -> {
+            try {
+                Bitmap reduzida = Bitmap.createScaledBitmap(copy, 360, 240, true);
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                reduzida.compress(Bitmap.CompressFormat.JPEG, 70, baos);
+                String base64Img = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+                reduzida.recycle();
+                copy.recycle();
+
+                String prompt = "Analyze this binary options candlestick chart on " + timeframe + " using strategy " + estrategia
+                        + ". Confirm if a " + direcaoSugerida + " entry is clean with strong trend or real support/resistance rejection and low noise. Reply ONLY YES or NO.";
+                String resp = chamarGeminiAPI(prompt, base64Img);
+                if (resp != null) {
+                    String upper = resp.toUpperCase(Locale.ROOT);
+                    if (upper.contains("NO")) parecerIACloud = "NO";
+                    else if (upper.contains("YES")) parecerIACloud = "YES";
+                }
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    private String chamarGeminiAPI(String prompt, String base64Img) {
+        try {
+            JSONObject textPart = new JSONObject();
+            textPart.put("text", prompt);
+
+            JSONObject inlineData = new JSONObject();
+            inlineData.put("mime_type", "image/jpeg");
+            inlineData.put("data", base64Img);
+
+            JSONObject imgPart = new JSONObject();
+            imgPart.put("inline_data", inlineData);
+
+            JSONArray parts = new JSONArray();
+            parts.put(textPart);
+            parts.put(imgPart);
+
+            JSONObject content = new JSONObject();
+            content.put("parts", parts);
+
+            JSONArray contents = new JSONArray();
+            contents.put(content);
+
+            JSONObject body = new JSONObject();
+            body.put("contents", contents);
+
+            String host = "generativelanguage" + ".googleapis.com";
+            String path = "/v1beta/models/gemini-2.5-flash:generateContent?key=";
+            URL url = new URL("https://" + host + path + GEMINI_API_KEY.trim());
+            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("POST");
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setConnectTimeout(4500);
+            conn.setReadTimeout(4500);
+            conn.setDoOutput(true);
+
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(body.toString().getBytes(StandardCharsets.UTF_8));
+            }
+
+            if (conn.getResponseCode() == 200) {
+                Scanner sc = new Scanner(conn.getInputStream(), StandardCharsets.UTF_8.name());
+                String delim = String.valueOf((char) 92) + "A";
+                String raw = sc.useDelimiter(delim).hasNext() ? sc.next() : "";
+                sc.close();
+                JSONObject json = new JSONObject(raw);
+                return json.getJSONArray("candidates")
+                        .getJSONObject(0)
+                        .getJSONObject("content")
+                        .getJSONArray("parts")
+                        .getJSONObject(0)
+                        .getString("text");
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    @Override
+    public void onDestroy() {
+        escaneandoAuto = false;
+        sinalTravado = false;
+        iaExecutor.shutdownNow();
+        if (rootView != null && windowManager != null) {
+            windowManager.removeView(rootView);
+        }
+        if (virtualDisplay != null) {
+            virtualDisplay.release();
+        }
+        if (mediaProjection != null) {
+            mediaProjection.stop();
+        }
+        super.onDestroy();
+    }
+}
