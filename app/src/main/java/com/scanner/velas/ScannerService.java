@@ -1143,7 +1143,7 @@ public class ScannerService extends Service {
 
                 String resposta = chamarApiGemini(prompt, base64Img);
                 if (resposta != null && resposta.contains("|")) {
-                    String[] partes = resposta.split("\|");
+                    String[] partes = resposta.split(java.util.regex.Pattern.quote("|"));
                     final String br = partes[0].trim().toUpperCase(Locale.ROOT);
                     final String pr = partes[1].trim().toUpperCase(Locale.ROOT);
                     handler.post(() -> {
