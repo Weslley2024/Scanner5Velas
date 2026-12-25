@@ -134,7 +134,12 @@ public class ScannerService extends Service {
                 }
             }
         }
-    
+            return START_STICKY;
+    }
+    }
+
+
+        
     private void iniciarNotificacao() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
