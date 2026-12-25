@@ -1187,8 +1187,24 @@ public class ScannerService extends Service {
                         + ", vela atual: " + corVelaAtual
                         + ". Responda APENAS em uma linha no formato: DIRECAO|MOTIVO (onde DIRECAO deve ser COMPRA, VENDA ou NEUTRO).";
 
-                String jsonBody = "{"contents":[{"parts":[{"text":"" + prompt + ""},"
-                        + "{"inline_data":{"mime_type":"image/jpeg","data":"" + base64Img + ""}}]}]}";
+                            org.json.JSONObject textPart = new org.json.JSONObject();
+            textPart.put("text", prompt);
+            org.json.JSONObject inlineData = new org.json.JSONObject();
+            inlineData.put("mime_type", "image/jpeg");
+            inlineData.put("data", base64Img);
+            org.json.JSONObject imgPart = new org.json.JSONObject();
+            imgPart.put("inline_data", inlineData);
+            org.json.JSONArray parts = new org.json.JSONArray();
+            parts.put(textPart);
+            parts.put(imgPart);
+            org.json.JSONObject contentObj = new org.json.JSONObject();
+            contentObj.put("parts", parts);
+            org.json.JSONArray contents = new org.json.JSONArray();
+            contents.put(contentObj);
+            org.json.JSONObject bodyObj = new org.json.JSONObject();
+            bodyObj.put("contents", contents);
+            String jsonBody = bodyObj.toString();
+
 
                 URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + GEMINI_API_KEY);
                 HttpURLConnection conn = (HttpURLConnection) url.openConnection();
