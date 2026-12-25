@@ -53,7 +53,7 @@ import org.json.JSONObject;
 
 public class ScannerService extends Service {
 
-    private static final String GEMINI_API_KEY = "AQ.Ab8RN6K5ITwk_JZPgN4HdzU9qyALGMRKH-6eBMONKM_irkdP0g";
+    private static final String GEMINI_API_KEY = "AQ.Ab8RN6KwTa0Y52wFw8cy7G-ZCEJ1GDMmN4FOaibpKkWX_y7R6Q";
 
     private WindowManager windowManager;
     private LinearLayout rootView, visorBox;
