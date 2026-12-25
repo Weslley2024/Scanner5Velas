@@ -77,6 +77,8 @@ public class ScannerService extends Service {
     private boolean emPreAlerta = false;
     private boolean emCooldown = false;
     private boolean placarAuto = true;
+    private boolean placarAutomatico = true;
+    
     private boolean mercadoAberto = false;
 
     private int segundosRestantes = 0;
