@@ -113,27 +113,28 @@ public class ScannerService extends Service {
         return null;
     }
 
-    @Override
+     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent == null) {
-            stopSelf();
-            return START_NOT_STICKY;
-        }
         iniciarNotificacao();
-        int resultCode = intent.getIntExtra("RESULT_CODE", -1);
-        Intent data = intent.getParcelableExtra("DATA");
-        if (data != null) {
-            MediaProjectionManager mpm = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
-            mediaProjection = mpm.getMediaProjection(resultCode, data);
-            configurarCaptura();
+        if (rootView == null) {
             iniciarJanelaFlutuante();
             iniciarRelogioEControle();
-        } else {
-            stopSelf();
         }
-        return START_NOT_STICKY;
-    }
-
+        if (intent != null && mediaProjection == null) {
+            int resultCode = intent.getIntExtra("resultCode", intent.getIntExtra("code", -1));
+            Intent data = intent.getParcelableExtra("data");
+            if (data == null) {
+                data = intent.getParcelableExtra("intent");
+            }
+            if (resultCode == android.app.Activity.RESULT_OK && data != null) {
+                MediaProjectionManager mpm = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
+                if (mpm != null) {
+                    mediaProjection = mpm.getMediaProjection(resultCode, data);
+                    configurarCaptura();
+                }
+            }
+        }
+    
     private void iniciarNotificacao() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
