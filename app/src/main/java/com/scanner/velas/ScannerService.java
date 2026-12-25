@@ -31,7 +31,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
-import androidx.core.app.NotificationCompat;
+
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -141,7 +141,8 @@ public class ScannerService extends Service {
             NotificationManager manager = getSystemService(NotificationManager.class);
             if (manager != null) manager.createNotificationChannel(channel);
         }
-        Notification notification = new NotificationCompat.Builder(this, CHANNEL_ID)
+        Notification notification = new Notification.Builder(this, CHANNEL_ID)
+            
                 .setContentTitle("KESTREL SCANNER IA")
                 .setContentText("Analise rapida ativa")
                 .setSmallIcon(android.R.drawable.ic_menu_compass)
