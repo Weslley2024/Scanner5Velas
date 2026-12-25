@@ -136,7 +136,7 @@ public class ScannerService extends Service {
         }
             return START_STICKY;
     }
-    }
+
 
 
         
