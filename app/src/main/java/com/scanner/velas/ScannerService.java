@@ -469,7 +469,7 @@ public class ScannerService extends Service {
         linhaForca.setPadding(4, 10, 4, 2);
 
         TextView lblForca = new TextView(this);
-        lblForca.setText("Forca micro-tendencia / vela");
+        lblForca.setText("Forca do corpo da vela (medida visual)");
         lblForca.setTextColor(Color.parseColor("#94A3B8"));
         lblForca.setTextSize(10f);
         linhaForca.addView(lblForca, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f));
@@ -928,15 +928,17 @@ public class ScannerService extends Service {
             // Pre-alerta com 3 a 6 segundos restantes.
             if (cooldownLivre && segCiclo10 >= 4 && segCiclo10 <= 6) {
                 int faltam = 10 - segCiclo10;
-                if (fluxoAlta && microTendencia.equals("Micro Alta") && !iaDirecaoCache.equals("VENDA")) {
+                if (fluxoAlta && microTendencia.equals("Micro Alta") && iaRespostaRecente
+                        && iaDirecaoCache.equals("COMPRA") && iaConfiancaCache >= 60) {
                     acao = "PREPARE COMPRA";
-                    detalhe = "Entre em 00:0" + faltam + " | Micro Alta (" + iaConfiancaCache + "%)";
+                    detalhe = "Possivel entrada em 00:0" + faltam + " | Micro alta (" + iaConfiancaCache + "% de confianca IA)";
                     estrategiaLabel = "Pre-10s";
                     corVisor = Color.parseColor("#FACC15");
                     registrarPreAlerta(acao, detalhe, corVisor);
-                } else if (fluxoBaixa && microTendencia.equals("Micro Baixa") && !iaDirecaoCache.equals("COMPRA")) {
+                 } else if (fluxoBaixa && microTendencia.equals("Micro Baixa") && iaRespostaRecente
+                        && iaDirecaoCache.equals("VENDA") && iaConfiancaCache >= 60) {
                     acao = "PREPARE VENDA";
-                    detalhe = "Entre em 00:0" + faltam + " | Micro Baixa (" + iaConfiancaCache + "%)";
+                    detalhe = "Possivel entrada em 00:0" + faltam + " | Micro baixa (" + iaConfiancaCache + "% de confianca IA)";
                     estrategiaLabel = "Pre-10s";
                     corVisor = Color.parseColor("#FACC15");
                     registrarPreAlerta(acao, detalhe, corVisor);
@@ -994,15 +996,17 @@ public class ScannerService extends Service {
 
             if (acao.equals("AGUARDANDO") && cooldownLivre && segundoAtual >= 52 && segundoAtual <= 56) {
                 int faltam = 60 - segundoAtual;
-                if (fluxoLimpoAlta && !iaDirecaoCache.equals("VENDA")) {
+                if (fluxoLimpoAlta && iaRespostaRecente && iaDirecaoCache.equals("COMPRA")
+                        && iaConfiancaCache >= 60) {
                     acao = "PREPARE COMPRA";
-                    detalhe = "Entre em 00:0" + faltam + " | Micro Alta M1";
+                    detalhe = "Possivel entrada em 00:0" + faltam + " | Micro alta M1";
                     estrategiaLabel = "Pre-M1";
                     corVisor = Color.parseColor("#FACC15");
                     registrarPreAlerta(acao, detalhe, corVisor);
-                } else if (fluxoLimpoBaixa && !iaDirecaoCache.equals("COMPRA")) {
+                 } else if (fluxoLimpoBaixa && iaRespostaRecente && iaDirecaoCache.equals("VENDA")
+                        && iaConfiancaCache >= 60) {
                     acao = "PREPARE VENDA";
-                    detalhe = "Entre em 00:0" + faltam + " | Micro Baixa M1";
+                    detalhe = "Possivel entrada em 00:0" + faltam + " | Micro baixa M1";
                     estrategiaLabel = "Pre-M1";
                     corVisor = Color.parseColor("#FACC15");
                     registrarPreAlerta(acao, detalhe, corVisor);
@@ -1055,15 +1059,17 @@ public class ScannerService extends Service {
             boolean fluxoM5Baixa = !vAtual.verde && !vAnt1.verde && microTendencia.equals("Micro Baixa");
 
             if (acao.equals("AGUARDANDO") && cooldownLivre && segRestantesVelaM5 <= 8 && segRestantesVelaM5 >= 4) {
-                if (fluxoM5Alta) {
+                if (fluxoM5Alta && iaRespostaRecente && iaDirecaoCache.equals("COMPRA")
+                        && iaConfiancaCache >= 60) {
                     acao = "PREPARE COMPRA";
-                    detalhe = "Entre em 00:0" + segRestantesVelaM5 + " | Fluxo M5";
+                    detalhe = "Possivel entrada em 00:0" + segRestantesVelaM5 + " | Fluxo M5";
                     estrategiaLabel = "Pre-M5";
                     corVisor = Color.parseColor("#FACC15");
                     registrarPreAlerta(acao, detalhe, corVisor);
-                } else if (fluxoM5Baixa) {
+                } else if (fluxoM5Baixa && iaRespostaRecente && iaDirecaoCache.equals("VENDA")
+                        && iaConfiancaCache >= 60) {
                     acao = "PREPARE VENDA";
-                    detalhe = "Entre em 00:0" + segRestantesVelaM5 + " | Fluxo M5";
+                    detalhe = "Possivel entrada em 00:0" + segRestantesVelaM5 + " | Fluxo M5";
                     estrategiaLabel = "Pre-M5";
                     corVisor = Color.parseColor("#FACC15");
                     registrarPreAlerta(acao, detalhe, corVisor);
@@ -1318,15 +1324,18 @@ public class ScannerService extends Service {
                 }
 
                 if (responseCode < 200 || responseCode >= 300) {
-                    String msg = "Gemini HTTP " + responseCode;
-                    try {
-                        JSONObject err = new JSONObject(responseBody.toString());
-                        JSONObject errObj = err.optJSONObject("error");
-                        if (errObj != null) {
-                            String apiMsg = errObj.optString("message", "");
-                            if (!apiMsg.isEmpty()) msg += ": " + apiMsg;
-                        }
-                    } catch (Exception ignored) { }
+                    String msg;
+                    if (responseCode == 503) {
+                        msg = "Gemini temporariamente sobrecarregada (HTTP 503). Nova tentativa na proxima varredura.";
+                    } else if (responseCode == 429) {
+                        msg = "Limite de requisicoes da Gemini atingido (HTTP 429). Aguarde e tente novamente.";
+                    } else if (responseCode == 401 || responseCode == 403) {
+                        msg = "Chave Gemini invalida ou sem permissao (HTTP " + responseCode + "). Confira sua chave.";
+                    } else if (responseCode == 404) {
+                        msg = "Modelo Gemini nao encontrado (HTTP 404). Confira o modelo configurado.";
+                    } else {
+                        msg = "Erro de comunicacao com a Gemini (HTTP " + responseCode + ").";
+                    }
                     publicarErroGemini(msg);
                     return;
                 }
@@ -1334,7 +1343,7 @@ public class ScannerService extends Service {
                 JSONObject respJson = new JSONObject(responseBody.toString());
                 JSONArray candidates = respJson.optJSONArray("candidates");
                 if (candidates == null || candidates.length() == 0) {
-                    publicarErroGemini("Gemini retornou resposta vazia ou bloqueada");
+                    publicarErroGemini("A Gemini nao retornou uma analise utilizavel. Tente novamente.");
                     return;
                 }
 
@@ -1345,7 +1354,7 @@ public class ScannerService extends Service {
                 String textoIA = firstPart == null ? "" : firstPart.optString("text", "").trim();
                 String[] partes = textoIA.split(Pattern.quote("|"), 3);
                 if (partes.length < 2) {
-                    publicarErroGemini("Formato de resposta Gemini invalido");
+                    publicarErroGemini("A resposta da Gemini veio em formato inesperado. Tente novamente.");
                     return;
                 }
 
@@ -1374,11 +1383,11 @@ public class ScannerService extends Service {
                 });
 
             } catch (java.net.SocketTimeoutException ex) {
-                publicarErroGemini("Tempo limite da Gemini (30s). Verifique a conexao.");
+                publicarErroGemini("A Gemini demorou mais de 30 segundos para responder. Verifique a internet; nova tentativa na proxima varredura.");
             } catch (java.io.IOException ex) {
-                publicarErroGemini("Falha de rede Gemini: " + ex.getClass().getSimpleName());
+                publicarErroGemini("Falha de conexao com a Gemini. Verifique a internet e tente novamente.");
             } catch (Exception ex) {
-                publicarErroGemini("Falha Gemini: " + ex.getClass().getSimpleName());
+                publicarErroGemini("Nao foi possivel concluir a analise da Gemini. Tente novamente.");
             } finally {
                 if (conn != null) conn.disconnect();
                 if (reduzido != null && !reduzido.isRecycled()) reduzido.recycle();
@@ -1395,6 +1404,8 @@ public class ScannerService extends Service {
             iaUltimaRespostaTimestamp = 0L;
             iaMotivoCache = mensagem;
             if (txtInfoIA != null) txtInfoIA.setText("IA: " + mensagem);
+            if (txtQualidadeVal != null) txtQualidadeVal.setText("Indisponivel");
+            if (txtPorcentagemForca != null) txtPorcentagemForca.setText("—");
         });
     }
 
