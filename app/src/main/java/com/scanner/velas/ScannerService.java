@@ -786,27 +786,8 @@ public class ScannerService extends Service {
     }
 
     private void executarVarreduraCompleta(boolean forcarManual) {
-        // Oculta temporariamente o overlay para que ele nunca cubra as velas
-        // na imagem capturada. A posicao do painel deixa de afetar a estrategia.
-        if (rootView != null && rootView.getVisibility() == View.VISIBLE) {
-            if (capturaTemporariaOculta) return;
-            capturaTemporariaOculta = true;
-            rootView.setVisibility(View.GONE);
-            mainHandler.postDelayed(() -> {
-                Bitmap frame = capturarTelaAtual();
-                if (rootView != null) rootView.setVisibility(View.VISIBLE);
-                capturaTemporariaOculta = false;
-                if (frame == null) {
-                    if (forcarManual && txtSubStatus != null) {
-                        txtSubStatus.setText("Aguardando frame do grafico...");
-                    }
-                    return;
-                }
-                processarTelaCapturada(frame, forcarManual);
-            }, 120L);
-            return;
-        }
-
+        // Mantem o painel visivel durante a captura para evitar o efeito de piscar.
+        // A area ocupada pelo painel e ignorada pelo extrator de velas.
         Bitmap tela = capturarTelaAtual();
         if (tela == null) {
             if (forcarManual && txtSubStatus != null) {
@@ -819,8 +800,9 @@ public class ScannerService extends Service {
 
     private void processarTelaCapturada(Bitmap tela, boolean forcarManual) {
         if (tela == null) return;
-        // A captura foi feita com o painel oculto; nao excluir nenhuma area do grafico.
-        Rect panelRect = new Rect();
+        // O painel permanece visivel; ignoramos seus pixels para nao confundir
+        // os botoes/textos com velas do grafico.
+        Rect panelRect = obterRetanguloPainel();
         boolean paisagem = screenWidth > screenHeight;
 
         // Adapta automaticamente para modo Retrato (em pe) ou Paisagem (deitado)
