@@ -145,14 +145,48 @@ public class ScannerService extends Service {
         captureHandler = new Handler(captureThread.getLooper());
 
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
+        atualizarDimensoesReais();
+    }
+
+    private void atualizarDimensoesReais() {
         DisplayMetrics metrics = new DisplayMetrics();
         if (windowManager != null) {
             windowManager.getDefaultDisplay().getRealMetrics(metrics);
             if (metrics.widthPixels > 0 && metrics.heightPixels > 0) {
-                screenWidth = metrics.widthPixels;
-                screenHeight = metrics.heightPixels;
-                screenDensity = metrics.densityDpi;
+                if (screenWidth != metrics.widthPixels || screenHeight != metrics.heightPixels) {
+                    screenWidth = metrics.widthPixels;
+                    screenHeight = metrics.heightPixels;
+                    screenDensity = metrics.densityDpi;
+                    if (mediaProjection != null && imageReader != null) {
+                        recriarVirtualDisplay();
+                    }
+                }
             }
+        }
+    }
+
+    private void recriarVirtualDisplay() {
+        try {
+            if (virtualDisplay != null) {
+                virtualDisplay.release();
+                virtualDisplay = null;
+            }
+            if (imageReader != null) {
+                imageReader.close();
+                imageReader = null;
+            }
+            imageReader = ImageReader.newInstance(screenWidth, screenHeight, PixelFormat.RGBA_8888, 2);
+            virtualDisplay = mediaProjection.createVirtualDisplay(
+                    "KestrelPocketCapture",
+                    screenWidth,
+                    screenHeight,
+                    screenDensity,
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                    imageReader.getSurface(),
+                    null,
+                    captureHandler
+            );
+        } catch (Exception ignored) {
         }
     }
 
@@ -228,17 +262,7 @@ public class ScannerService extends Service {
                 }
             }, captureHandler);
 
-            imageReader = ImageReader.newInstance(screenWidth, screenHeight, PixelFormat.RGBA_8888, 2);
-            virtualDisplay = mediaProjection.createVirtualDisplay(
-                    "KestrelPocketCapture",
-                    screenWidth,
-                    screenHeight,
-                    screenDensity,
-                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                    imageReader.getSurface(),
-                    null,
-                    captureHandler
-            );
+            recriarVirtualDisplay();
         } catch (Exception e) {
             atualizarVisorErro("Falha VirtualDisplay: " + e.getMessage());
         }
@@ -287,7 +311,8 @@ public class ScannerService extends Service {
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 : WindowManager.LayoutParams.TYPE_PHONE;
 
-        int larguraPainel = Math.min(720, (int) (screenWidth * 0.66f));
+        int menorLado = Math.min(screenWidth, screenHeight);
+        int larguraPainel = Math.min(680, (int) (menorLado * 0.64f));
 
         windowParams = new WindowManager.LayoutParams(
                 larguraPainel,
@@ -298,7 +323,7 @@ public class ScannerService extends Service {
         );
         windowParams.gravity = Gravity.TOP | Gravity.START;
         windowParams.x = 16;
-        windowParams.y = (int) (screenHeight * 0.16f);
+        windowParams.y = (int) (screenHeight * 0.14f);
 
         rootView = new LinearLayout(this);
         rootView.setOrientation(LinearLayout.VERTICAL);
@@ -352,7 +377,7 @@ public class ScannerService extends Service {
 
         rootView.addView(barraPlacar);
 
-        // --- CABECALHO SEMPRE VISIVEL (ARRASTO + STATUS MINI + RESTAURAR/MINIMIZAR + FECHAR) ---
+        // --- CABECALHO SEMPRE VISIVEL ---
         LinearLayout cabecalho = new LinearLayout(this);
         cabecalho.setOrientation(LinearLayout.HORIZONTAL);
         cabecalho.setGravity(Gravity.CENTER_VERTICAL);
@@ -396,7 +421,7 @@ public class ScannerService extends Service {
         habilitarArrasto(barraPlacar);
         habilitarArrasto(cabecalho);
 
-        // --- CORPO EXPANSIVEL (OCULTADO AO MINIMIZAR) ---
+        // --- CORPO EXPANSIVEL ---
         corpoExpansivel = new LinearLayout(this);
         corpoExpansivel.setOrientation(LinearLayout.VERTICAL);
 
@@ -424,7 +449,7 @@ public class ScannerService extends Service {
         visorSinal.addView(txtStatusPrincipal);
 
         txtSubStatus = new TextView(this);
-        txtSubStatus.setText("Varrendo velas atuais na ponta direita...");
+        txtSubStatus.setText("Analisando velas na ponta direita...");
         txtSubStatus.setTextColor(Color.parseColor("#94A3B8"));
         txtSubStatus.setTextSize(10.5f);
         txtSubStatus.setGravity(Gravity.CENTER);
@@ -554,7 +579,8 @@ public class ScannerService extends Service {
             btnMinimizar.setText(" - ");
             txtTitulo.setText(":: KESTREL IA");
             txtTitulo.setTextColor(Color.WHITE);
-            windowParams.width = Math.min(720, (int) (screenWidth * 0.66f));
+            int menorLado = Math.min(screenWidth, screenHeight);
+            windowParams.width = Math.min(680, (int) (menorLado * 0.64f));
         }
         try {
             windowManager.updateViewLayout(rootView, windowParams);
@@ -695,6 +721,7 @@ public class ScannerService extends Service {
             public void run() {
                 if (rootView == null) return;
 
+                atualizarDimensoesReais();
                 String horaAtual = new SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(new Date());
                 txtRelogio.setText("RELOGIO: " + horaAtual);
 
@@ -702,7 +729,7 @@ public class ScannerService extends Service {
                     executarVarreduraCompleta(false);
                 }
 
-                mainHandler.postDelayed(this, 900);
+                mainHandler.postDelayed(this, 850);
             }
         };
         mainHandler.post(runnableLoop);
@@ -713,8 +740,8 @@ public class ScannerService extends Service {
         int[] loc = new int[2];
         rootView.getLocationOnScreen(loc);
         int w = rootView.getWidth() > 0 ? rootView.getWidth() : windowParams.width;
-        int h = rootView.getHeight() > 0 ? rootView.getHeight() : 500;
-        int margin = 12;
+        int h = rootView.getHeight() > 0 ? rootView.getHeight() : 480;
+        int margin = 6;
         return new Rect(loc[0] - margin, loc[1] - margin, loc[0] + w + margin, loc[1] + h + margin);
     }
 
@@ -757,22 +784,22 @@ public class ScannerService extends Service {
         }
 
         Rect panelRect = obterRetanguloPainel();
+        boolean paisagem = screenWidth > screenHeight;
 
-        // FOCO EXCLUSIVO NA PONTA DIREITA (onde nascem as velas atuais, antes da escala de precos)
-        int xInicio = (int) (screenWidth * 0.45f);
-        int xFim = (int) (screenWidth * 0.83f);
-        int yInicio = (int) (screenHeight * 0.20f);
-        int yFim = (int) (screenHeight * 0.63f);
+        // Adapta automaticamente para modo Retrato (em pe) ou Paisagem (deitado)
+        int xInicio = paisagem ? (int) (screenWidth * 0.25f) : (int) (screenWidth * 0.18f);
+        int xFim = paisagem ? (int) (screenWidth * 0.65f) : (int) (screenWidth * 0.84f);
+        int yInicio = paisagem ? (int) (screenHeight * 0.25f) : (int) (screenHeight * 0.34f);
+        int yFim = paisagem ? (int) (screenHeight * 0.84f) : (int) (screenHeight * 0.64f);
 
         List<VelaInfo> velasAtuais = extrairVelasAtuais(tela, xInicio, xFim, yInicio, yFim, panelRect);
 
-        // Mantem APENAS as 5 velas mais recentes para que velas antigas nunca atrapalhem a entrada
+        // Mantem APENAS as 5 velas mais recentes na ponta direita para nao ser atrapalhado por historico antigo
         if (velasAtuais.size() > 5) {
             velasAtuais = new ArrayList<>(velasAtuais.subList(velasAtuais.size() - 5, velasAtuais.size()));
         }
 
-        if (velasAtuais.size() < 3) {
-            txtSubStatus.setText("Posicione o painel fora da ponta direita");
+        if (velasAtuais.size() < 2) {
             tela.recycle();
             return;
         }
@@ -791,7 +818,7 @@ public class ScannerService extends Service {
 
         VelaInfo vAtual = velasAtuais.get(velasAtuais.size() - 1);
         VelaInfo vAnt1 = velasAtuais.get(velasAtuais.size() - 2);
-        VelaInfo vAnt2 = velasAtuais.get(velasAtuais.size() - 3);
+        VelaInfo vAnt2 = velasAtuais.size() >= 3 ? velasAtuais.get(velasAtuais.size() - 3) : vAnt1;
 
         float inclinacaoMicro = calcularInclinacaoMicroTendencia(velasAtuais);
 
@@ -805,7 +832,7 @@ public class ScannerService extends Service {
 
         int toquesResistencia = 0;
         int toquesSuporte = 0;
-        int toleranciaSR = Math.max(10, (int) ((yFim - yInicio) * 0.025f));
+        int toleranciaSR = Math.max(10, (int) ((yFim - yInicio) * 0.03f));
         for (int i = 0; i < velasAtuais.size() - 1; i++) {
             VelaInfo v = velasAtuais.get(i);
             if (Math.abs(v.topoPavio - resistenciaTopo) <= toleranciaSR) toquesResistencia++;
@@ -814,15 +841,15 @@ public class ScannerService extends Service {
 
         String microTendencia = "Neutra";
         int corMicro = Color.parseColor("#CBD5E1");
-        if (inclinacaoMicro < -1.5f) {
+        if (inclinacaoMicro < -1.2f || (vAtual.verde && vAnt1.verde)) {
             microTendencia = "Micro Alta";
             corMicro = Color.parseColor("#00E676");
-        } else if (inclinacaoMicro > 1.5f) {
+        } else if (inclinacaoMicro > 1.2f || (!vAtual.verde && !vAnt1.verde)) {
             microTendencia = "Micro Baixa";
             corMicro = Color.parseColor("#FF5252");
         }
 
-        int forcaPct = Math.min(99, Math.max(15, (int) (vAtual.forcaCorpo * 100f)));
+        int forcaPct = Math.min(99, Math.max(20, (int) (vAtual.forcaCorpo * 100f)));
         barraForca.setProgress(forcaPct);
         txtPorcentagemForca.setText(forcaPct + "%");
 
@@ -833,10 +860,12 @@ public class ScannerService extends Service {
         txtVelaAtualVal.setTextColor(vAtual.verde ? Color.parseColor("#00E676") : Color.parseColor("#FF5252"));
 
         long agora = System.currentTimeMillis();
-        if (!iaEmExecucao && (agora - ultimaChamadaIA >= 4000 || forcarManual)) {
+        if (!iaEmExecucao && (agora - ultimaChamadaIA >= 3500 || forcarManual)) {
             ultimaChamadaIA = agora;
-            int xRecorteIA = Math.max(xInicio, vAtual.xCentro - (int) (screenWidth * 0.25f));
-            Bitmap recorteIA = Bitmap.createBitmap(tela, xRecorteIA, yInicio, xFim - xRecorteIA, yFim - yInicio);
+            int xRecorteIA = Math.max(xInicio, vAtual.xCentro - (int) (screenWidth * 0.28f));
+            int larguraIA = Math.max(80, Math.min(tela.getWidth() - xRecorteIA, xFim - xRecorteIA));
+            int alturaIA = Math.max(80, Math.min(tela.getHeight() - yInicio, yFim - yInicio));
+            Bitmap recorteIA = Bitmap.createBitmap(tela, xRecorteIA, yInicio, larguraIA, alturaIA);
             consultarIAMicroTendencia(recorteIA, microTendencia, forcaPct, toquesSuporte, toquesResistencia);
         }
 
@@ -850,43 +879,47 @@ public class ScannerService extends Service {
         int segundoAtual = Integer.parseInt(new SimpleDateFormat("ss", Locale.getDefault()).format(new Date()));
         int minutoAtual = Integer.parseInt(new SimpleDateFormat("mm", Locale.getDefault()).format(new Date()));
 
-        boolean iaAprovaCompra = iaDirecaoCache.equals("COMPRA") && iaConfiancaCache >= 70;
-        boolean iaAprovaVenda = iaDirecaoCache.equals("VENDA") && iaConfiancaCache >= 70;
-        boolean cooldownLivre = (agora - ultimoSinalTimestamp >= 20000) || forcarManual;
+        // A IA valida se nao esta indo contra a tendencia (ou confirma com confianca >= 62%)
+        boolean iaAprovaCompra = (iaDirecaoCache.equals("COMPRA") && iaConfiancaCache >= 62) || (!iaDirecaoCache.equals("VENDA") && iaConfiancaCache == 0);
+        boolean iaAprovaVenda = (iaDirecaoCache.equals("VENDA") && iaConfiancaCache >= 62) || (!iaDirecaoCache.equals("COMPRA") && iaConfiancaCache == 0);
+        boolean cooldownLivre = (agora - ultimoSinalTimestamp >= 12000) || forcarManual;
 
         String acao = "AGUARDANDO";
         String detalhe = "Lendo velas atuais (" + iaMotivoCache + ")";
         String estrategiaLabel = "Varrendo";
-        String qualidadeLabel = iaConfiancaCache >= 75 ? "Alta" : "Media";
+        String qualidadeLabel = iaConfiancaCache >= 72 ? "Alta" : "Media";
         int corVisor = Color.WHITE;
 
         if (timeframeAtual.equals("10s")) {
             int segCiclo10 = segundoAtual % 10;
-            boolean fluxoAlta3 = vAtual.verde && vAnt1.verde && vAnt2.verde && vAtual.forcaCorpo >= 0.55f;
-            boolean fluxoBaixa3 = !vAtual.verde && !vAnt1.verde && !vAnt2.verde && vAtual.forcaCorpo >= 0.55f;
+            boolean fluxoAlta = vAtual.verde && vAnt1.verde && vAtual.forcaCorpo >= 0.45f;
+            boolean fluxoBaixa = !vAtual.verde && !vAnt1.verde && vAtual.forcaCorpo >= 0.45f;
 
-            if (cooldownLivre && segCiclo10 >= 4 && segCiclo10 <= 7) {
+            // Pre-alerta nos segundos 4 a 6
+            if (cooldownLivre && segCiclo10 >= 4 && segCiclo10 <= 6) {
                 int faltam = 10 - segCiclo10;
-                if (fluxoAlta3 && microTendencia.equals("Micro Alta") && !iaDirecaoCache.equals("VENDA")) {
+                if (fluxoAlta && microTendencia.equals("Micro Alta") && !iaDirecaoCache.equals("VENDA")) {
                     acao = "PREPARE COMPRA";
                     detalhe = "Entre em 00:0" + faltam + " | Micro Alta (" + iaConfiancaCache + "%)";
                     estrategiaLabel = "Pre-10s";
                     corVisor = Color.parseColor("#FACC15");
-                } else if (fluxoBaixa3 && microTendencia.equals("Micro Baixa") && !iaDirecaoCache.equals("COMPRA")) {
+                } else if (fluxoBaixa && microTendencia.equals("Micro Baixa") && !iaDirecaoCache.equals("COMPRA")) {
                     acao = "PREPARE VENDA";
                     detalhe = "Entre em 00:0" + faltam + " | Micro Baixa (" + iaConfiancaCache + "%)";
                     estrategiaLabel = "Pre-10s";
                     corVisor = Color.parseColor("#FACC15");
                 }
-            } else if (cooldownLivre && (segCiclo10 >= 8 || segCiclo10 <= 1 || forcarManual)) {
-                if (fluxoAlta3 && microTendencia.equals("Micro Alta") && (iaAprovaCompra || forcarManual)) {
+            }
+            // Disparo efetivo do sinal nos segundos 7, 8, 9, 0 ou 1 (nao trava no segundo 7!)
+            else if (cooldownLivre && (segCiclo10 >= 7 || segCiclo10 <= 1 || forcarManual)) {
+                if (fluxoAlta && microTendencia.equals("Micro Alta") && (iaAprovaCompra || forcarManual)) {
                     acao = "COMPRA";
                     detalhe = "Entrada 10s - Micro Alta (" + iaConfiancaCache + "%)";
                     estrategiaLabel = "Fluxo 10s";
                     qualidadeLabel = "Alta";
                     corVisor = Color.parseColor("#00E676");
                     registrarDisparoSinal(acao, detalhe, corVisor, 10000, vAtual.topoCorpo);
-                } else if (fluxoBaixa3 && microTendencia.equals("Micro Baixa") && (iaAprovaVenda || forcarManual)) {
+                } else if (fluxoBaixa && microTendencia.equals("Micro Baixa") && (iaAprovaVenda || forcarManual)) {
                     acao = "VENDA";
                     detalhe = "Entrada 10s - Micro Baixa (" + iaConfiancaCache + "%)";
                     estrategiaLabel = "Fluxo 10s";
@@ -897,13 +930,12 @@ public class ScannerService extends Service {
             }
         } else if (timeframeAtual.equals("M1")) {
             long duracaoExp = mercadoAberto ? 120000L : 60000L;
-            boolean volatilidadeBaixa = vAtual.pavioSuperiorPct < 0.35f && vAtual.pavioInferiorPct < 0.35f;
-            boolean fluxoLimpoAlta = vAtual.verde && vAnt1.verde && vAnt2.verde && volatilidadeBaixa && microTendencia.equals("Micro Alta");
-            boolean fluxoLimpoBaixa = !vAtual.verde && !vAnt1.verde && !vAnt2.verde && volatilidadeBaixa && microTendencia.equals("Micro Baixa");
+            boolean fluxoLimpoAlta = vAtual.verde && vAnt1.verde && vAtual.forcaCorpo >= 0.45f && microTendencia.equals("Micro Alta");
+            boolean fluxoLimpoBaixa = !vAtual.verde && !vAnt1.verde && vAtual.forcaCorpo >= 0.45f && microTendencia.equals("Micro Baixa");
 
             if (cooldownLivre && segundoAtual >= 8 && segundoAtual <= 28) {
-                boolean tocouSuporteForte = toquesSuporte >= 2 && Math.abs(vAtual.basePavio - suporteFundo) <= toleranciaSR && vAtual.pavioInferiorPct >= 0.32f;
-                boolean tocouResistenciaForte = toquesResistencia >= 2 && Math.abs(vAtual.topoPavio - resistenciaTopo) <= toleranciaSR && vAtual.pavioSuperiorPct >= 0.32f;
+                boolean tocouSuporteForte = toquesSuporte >= 2 && Math.abs(vAtual.basePavio - suporteFundo) <= toleranciaSR && vAtual.pavioInferiorPct >= 0.30f;
+                boolean tocouResistenciaForte = toquesResistencia >= 2 && Math.abs(vAtual.topoPavio - resistenciaTopo) <= toleranciaSR && vAtual.pavioSuperiorPct >= 0.30f;
 
                 if (tocouSuporteForte && !iaDirecaoCache.equals("VENDA")) {
                     acao = "COMPRA";
@@ -922,7 +954,7 @@ public class ScannerService extends Service {
                 }
             }
 
-            if (acao.equals("AGUARDANDO") && cooldownLivre && segundoAtual >= 53 && segundoAtual <= 57) {
+            if (acao.equals("AGUARDANDO") && cooldownLivre && segundoAtual >= 52 && segundoAtual <= 56) {
                 int faltam = 60 - segundoAtual;
                 if (fluxoLimpoAlta && !iaDirecaoCache.equals("VENDA")) {
                     acao = "PREPARE COMPRA";
@@ -937,7 +969,7 @@ public class ScannerService extends Service {
                 }
             }
 
-            if (acao.equals("AGUARDANDO") && cooldownLivre && (segundoAtual >= 58 || segundoAtual <= 2 || forcarManual)) {
+            if (acao.equals("AGUARDANDO") && cooldownLivre && (segundoAtual >= 57 || segundoAtual <= 2 || forcarManual)) {
                 if (fluxoLimpoAlta && (iaAprovaCompra || forcarManual)) {
                     acao = "COMPRA";
                     detalhe = "Fluxo M1 + IA (" + iaConfiancaCache + "%)";
@@ -959,8 +991,8 @@ public class ScannerService extends Service {
             int segRestantesVelaM5 = (minRestantes * 60) + (60 - segundoAtual);
 
             if (cooldownLivre && segRestantesVelaM5 <= 150 && segRestantesVelaM5 >= 25) {
-                boolean emSuporteForteM5 = toquesSuporte >= 2 && Math.abs(vAtual.basePavio - suporteFundo) <= toleranciaSR && vAtual.pavioInferiorPct >= 0.35f;
-                boolean emResistenciaForteM5 = toquesResistencia >= 2 && Math.abs(vAtual.topoPavio - resistenciaTopo) <= toleranciaSR && vAtual.pavioSuperiorPct >= 0.35f;
+                boolean emSuporteForteM5 = toquesSuporte >= 2 && Math.abs(vAtual.basePavio - suporteFundo) <= toleranciaSR && vAtual.pavioInferiorPct >= 0.32f;
+                boolean emResistenciaForteM5 = toquesResistencia >= 2 && Math.abs(vAtual.topoPavio - resistenciaTopo) <= toleranciaSR && vAtual.pavioSuperiorPct >= 0.32f;
 
                 if (emSuporteForteM5 && !iaDirecaoCache.equals("VENDA")) {
                     acao = "COMPRA";
@@ -979,10 +1011,10 @@ public class ScannerService extends Service {
                 }
             }
 
-            boolean fluxoM5Alta = vAtual.verde && vAnt1.verde && vAnt2.verde && microTendencia.equals("Micro Alta");
-            boolean fluxoM5Baixa = !vAtual.verde && !vAnt1.verde && !vAnt2.verde && microTendencia.equals("Micro Baixa");
+            boolean fluxoM5Alta = vAtual.verde && vAnt1.verde && microTendencia.equals("Micro Alta");
+            boolean fluxoM5Baixa = !vAtual.verde && !vAnt1.verde && microTendencia.equals("Micro Baixa");
 
-            if (acao.equals("AGUARDANDO") && cooldownLivre && segRestantesVelaM5 <= 8 && segRestantesVelaM5 >= 3) {
+            if (acao.equals("AGUARDANDO") && cooldownLivre && segRestantesVelaM5 <= 8 && segRestantesVelaM5 >= 4) {
                 if (fluxoM5Alta) {
                     acao = "PREPARE COMPRA";
                     detalhe = "Entre em 00:0" + segRestantesVelaM5 + " | Fluxo M5";
@@ -994,7 +1026,7 @@ public class ScannerService extends Service {
                     estrategiaLabel = "Pre-M5";
                     corVisor = Color.parseColor("#FACC15");
                 }
-            } else if (acao.equals("AGUARDANDO") && cooldownLivre && (segRestantesVelaM5 <= 2 || segRestantesVelaM5 >= 297 || forcarManual)) {
+            } else if (acao.equals("AGUARDANDO") && cooldownLivre && (segRestantesVelaM5 <= 3 || segRestantesVelaM5 >= 297 || forcarManual)) {
                 if (fluxoM5Alta && (iaAprovaCompra || forcarManual)) {
                     acao = "COMPRA";
                     detalhe = "Fluxo M5 + IA (" + iaConfiancaCache + "%)";
