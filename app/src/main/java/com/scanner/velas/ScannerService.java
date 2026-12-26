@@ -930,11 +930,13 @@ public class ScannerService extends Service {
                     detalhe = "Entre em 00:0" + faltam + " | Micro Alta (" + iaConfiancaCache + "%)";
                     estrategiaLabel = "Pre-10s";
                     corVisor = Color.parseColor("#FACC15");
+                    registrarPreAlerta(acao, detalhe, corVisor);
                 } else if (fluxoBaixa && microTendencia.equals("Micro Baixa") && !iaDirecaoCache.equals("COMPRA")) {
                     acao = "PREPARE VENDA";
                     detalhe = "Entre em 00:0" + faltam + " | Micro Baixa (" + iaConfiancaCache + "%)";
                     estrategiaLabel = "Pre-10s";
                     corVisor = Color.parseColor("#FACC15");
+                    registrarPreAlerta(acao, detalhe, corVisor);
                 }
             }
             // Disparo efetivo do sinal nos segundos 7, 8, 9, 0 ou 1 (nao trava no segundo 7!)
@@ -994,11 +996,13 @@ public class ScannerService extends Service {
                     detalhe = "Entre em 00:0" + faltam + " | Micro Alta M1";
                     estrategiaLabel = "Pre-M1";
                     corVisor = Color.parseColor("#FACC15");
+                    registrarPreAlerta(acao, detalhe, corVisor);
                 } else if (fluxoLimpoBaixa && !iaDirecaoCache.equals("COMPRA")) {
                     acao = "PREPARE VENDA";
                     detalhe = "Entre em 00:0" + faltam + " | Micro Baixa M1";
                     estrategiaLabel = "Pre-M1";
                     corVisor = Color.parseColor("#FACC15");
+                    registrarPreAlerta(acao, detalhe, corVisor);
                 }
             }
 
@@ -1053,11 +1057,13 @@ public class ScannerService extends Service {
                     detalhe = "Entre em 00:0" + segRestantesVelaM5 + " | Fluxo M5";
                     estrategiaLabel = "Pre-M5";
                     corVisor = Color.parseColor("#FACC15");
+                    registrarPreAlerta(acao, detalhe, corVisor);
                 } else if (fluxoM5Baixa) {
                     acao = "PREPARE VENDA";
                     detalhe = "Entre em 00:0" + segRestantesVelaM5 + " | Fluxo M5";
                     estrategiaLabel = "Pre-M5";
                     corVisor = Color.parseColor("#FACC15");
+                    registrarPreAlerta(acao, detalhe, corVisor);
                 }
             } else if (acao.equals("AGUARDANDO") && cooldownLivre && (segRestantesVelaM5 <= 3 || segRestantesVelaM5 >= 297 || forcarManual)) {
                 if (fluxoM5Alta && (iaAprovaCompra || forcarManual)) {
@@ -1092,6 +1098,21 @@ public class ScannerService extends Service {
         if (painelMinimizado && txtTitulo != null) {
             txtTitulo.setText(":: " + acao + "  ");
             txtTitulo.setTextColor(corVisor);
+        }
+    }
+
+    // Mantem o pre-alerta visivel por 5 segundos sem acionar cooldown ou placar.
+    private void registrarPreAlerta(String acao, String detalhe, int cor) {
+        long agora = System.currentTimeMillis();
+        boolean mesmoAlerta = acao.equals(sinalAtivoTexto) && agora < sinalAtivoAte;
+        if (!mesmoAlerta) {
+            sinalAtivoAte = agora + 5000L;
+            sinalAtivoTexto = acao;
+            sinalAtivoDetalhe = detalhe;
+            sinalAtivoCor = cor;
+        } else {
+            // Atualiza a contagem exibida, mas nao reinicia os 5 segundos.
+            sinalAtivoDetalhe = detalhe;
         }
     }
 
