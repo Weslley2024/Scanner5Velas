@@ -116,6 +116,7 @@ public class ScannerService extends Service {
 
     // Cache IA
     private long ultimaChamadaIA = 0;
+    private volatile long iaProximaTentativaTimestamp = 0L;
     private String iaDirecaoCache = "NEUTRO";
     private String iaMotivoCache = "Varredura Micro-Tendencia";
     private int iaConfiancaCache = 0;
@@ -218,7 +219,7 @@ public class ScannerService extends Service {
                         configurarCapturaTela();
                     }
                 } catch (Exception e) {
-                    atualizarVisorErro("Erro MediaProjection: " + e.getMessage());
+                    atualizarVisorErro("Falha ao iniciar a captura de tela.");
                 }
             }
         }
@@ -269,7 +270,7 @@ public class ScannerService extends Service {
 
             recriarVirtualDisplay();
         } catch (Exception e) {
-            atualizarVisorErro("Falha VirtualDisplay: " + e.getMessage());
+            atualizarVisorErro("Falha ao configurar a captura de tela.");
         }
     }
 
@@ -349,10 +350,10 @@ public class ScannerService extends Service {
         txtPlacar.setTypeface(null, Typeface.BOLD);
         barraPlacar.addView(txtPlacar, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f));
 
-        btnModoPlacar = criarBotaoPequeno("MANUAL", "#1E293B", "#38BDF8");
+        btnModoPlacar = criarBotaoPequeno("PLACAR MANUAL", "#1E293B", "#38BDF8");
         btnModoPlacar.setOnClickListener(v -> {
             placarAutomatico = !placarAutomatico;
-            btnModoPlacar.setText(placarAutomatico ? "AUTO" : "MANUAL");
+            btnModoPlacar.setText(placarAutomatico ? "PLACAR AUTO" : "PLACAR MANUAL");
             btnModoPlacar.setTextColor(placarAutomatico ? Color.parseColor("#00E676") : Color.parseColor("#38BDF8"));
         });
         barraPlacar.addView(btnModoPlacar);
@@ -456,7 +457,9 @@ public class ScannerService extends Service {
         txtSubStatus = new TextView(this);
         txtSubStatus.setText("Analisando velas na ponta direita...");
         txtSubStatus.setTextColor(Color.parseColor("#94A3B8"));
-        txtSubStatus.setTextSize(10.5f);
+        txtSubStatus.setTextSize(10f);
+        txtSubStatus.setMaxLines(2);
+        txtSubStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);
         txtSubStatus.setGravity(Gravity.CENTER);
         txtSubStatus.setPadding(0, 4, 0, 0);
         visorSinal.addView(txtSubStatus);
@@ -507,7 +510,11 @@ public class ScannerService extends Service {
         txtInfoIA = new TextView(this);
         txtInfoIA.setText("IA Ponta Direita");
         txtInfoIA.setTextColor(Color.parseColor("#7DD3FC"));
-        txtInfoIA.setTextSize(9.5f);
+        txtInfoIA.setTextSize(8.5f);
+        txtInfoIA.setSingleLine(true);
+        txtInfoIA.setMaxLines(1);
+        txtInfoIA.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        txtInfoIA.setMaxWidth((int) (104 * getResources().getDisplayMetrics().density));
         barraRelogio.addView(txtInfoIA);
 
         corpoExpansivel.addView(barraRelogio);
@@ -531,8 +538,8 @@ public class ScannerService extends Service {
 
         Button btnScan = criarBotaoAcao("ESCANEAR", "#0284C7", Color.WHITE);
         btnScan.setOnClickListener(v -> {
-            ultimoSinalTimestamp = 0;
             executarVarreduraCompleta(true);
+            if (txtSubStatus != null) txtSubStatus.setText("Nova leitura solicitada. Aguardando validacao da IA.");
         });
         barraBotoes.addView(btnScan, new LinearLayout.LayoutParams(0, 62, 1.25f));
 
@@ -689,7 +696,6 @@ public class ScannerService extends Service {
         timeframeAtual = tf;
         // Nao apaga um alerta/sinal que ainda esteja dentro do prazo de exibicao.
         // O cache da IA e invalidado para que o novo timeframe solicite uma analise propria.
-        ultimoSinalTimestamp = 0;
         iaUltimaRespostaTimestamp = 0L;
         iaDirecaoCache = "NEUTRO";
         iaConfiancaCache = 0;
@@ -775,7 +781,9 @@ public class ScannerService extends Service {
                     Bitmap.Config.ARGB_8888
             );
             bitmap.copyPixelsFromBuffer(buffer);
-            return Bitmap.createBitmap(bitmap, 0, 0, screenWidth, screenHeight);
+            Bitmap cropped = Bitmap.createBitmap(bitmap, 0, 0, screenWidth, screenHeight);
+            if (cropped != bitmap && !bitmap.isRecycled()) bitmap.recycle();
+            return cropped;
         } catch (Exception e) {
             return null;
         } finally {
@@ -882,7 +890,8 @@ public class ScannerService extends Service {
         txtVelaAtualVal.setTextColor(vAtual.verde ? Color.parseColor("#00E676") : Color.parseColor("#FF5252"));
 
         long agora = System.currentTimeMillis();
-        if (!iaEmExecucao && (agora - ultimaChamadaIA >= 3500 || forcarManual)) {
+        if (!iaEmExecucao && agora >= iaProximaTentativaTimestamp
+                && ((agora - ultimaChamadaIA >= 3500) || forcarManual)) {
             ultimaChamadaIA = agora;
             int xRecorteIA = Math.max(xInicio, vAtual.xCentro - (int) (screenWidth * 0.28f));
             int larguraIA = Math.max(80, Math.min(tela.getWidth() - xRecorteIA, xFim - xRecorteIA));
@@ -912,7 +921,7 @@ public class ScannerService extends Service {
                 && iaDirecaoCache.equals("COMPRA") && iaConfiancaCache >= 70;
         boolean iaAprovaVenda = iaRespostaRecente
                 && iaDirecaoCache.equals("VENDA") && iaConfiancaCache >= 70;
-        boolean cooldownLivre = (agora - ultimoSinalTimestamp >= 12000) || forcarManual;
+        boolean cooldownLivre = (agora - ultimoSinalTimestamp >= 12000);
 
         String acao = "AGUARDANDO";
         String detalhe = "Lendo velas atuais (" + iaMotivoCache + ")";
@@ -945,15 +954,15 @@ public class ScannerService extends Service {
                 }
             }
             // Disparo efetivo do sinal nos segundos 7, 8, 9, 0 ou 1 (nao trava no segundo 7!)
-            else if (cooldownLivre && (segCiclo10 >= 7 || segCiclo10 <= 1 || forcarManual)) {
-                if (fluxoAlta && microTendencia.equals("Micro Alta") && (iaAprovaCompra || forcarManual)) {
+            else if (cooldownLivre && (segCiclo10 >= 7 || segCiclo10 <= 1)) {
+                if (fluxoAlta && microTendencia.equals("Micro Alta") && iaAprovaCompra) {
                     acao = "COMPRA";
                     detalhe = "Entrada 10s - Micro Alta (" + iaConfiancaCache + "%)";
                     estrategiaLabel = "Fluxo 10s";
                     qualidadeLabel = "Alta";
                     corVisor = Color.parseColor("#00E676");
                     registrarDisparoSinal(acao, detalhe, corVisor, 10000, vAtual.topoCorpo);
-                } else if (fluxoBaixa && microTendencia.equals("Micro Baixa") && (iaAprovaVenda || forcarManual)) {
+                } else if (fluxoBaixa && microTendencia.equals("Micro Baixa") && iaAprovaVenda) {
                     acao = "VENDA";
                     detalhe = "Entrada 10s - Micro Baixa (" + iaConfiancaCache + "%)";
                     estrategiaLabel = "Fluxo 10s";
@@ -1013,15 +1022,15 @@ public class ScannerService extends Service {
                 }
             }
 
-            if (acao.equals("AGUARDANDO") && cooldownLivre && (segundoAtual >= 57 || segundoAtual <= 2 || forcarManual)) {
-                if (fluxoLimpoAlta && (iaAprovaCompra || forcarManual)) {
+            if (acao.equals("AGUARDANDO") && cooldownLivre && (segundoAtual >= 57 || segundoAtual <= 2)) {
+                if (fluxoLimpoAlta && iaAprovaCompra) {
                     acao = "COMPRA";
                     detalhe = "Fluxo M1 + IA (" + iaConfiancaCache + "%)";
                     estrategiaLabel = "Fluxo M1";
                     qualidadeLabel = "Alta";
                     corVisor = Color.parseColor("#00E676");
                     registrarDisparoSinal(acao, detalhe, corVisor, duracaoExp, vAtual.topoCorpo);
-                } else if (fluxoLimpoBaixa && (iaAprovaVenda || forcarManual)) {
+                } else if (fluxoLimpoBaixa && iaAprovaVenda) {
                     acao = "VENDA";
                     detalhe = "Fluxo M1 + IA (" + iaConfiancaCache + "%)";
                     estrategiaLabel = "Fluxo M1";
@@ -1038,14 +1047,14 @@ public class ScannerService extends Service {
                 boolean emSuporteForteM5 = toquesSuporte >= 2 && Math.abs(vAtual.basePavio - suporteFundo) <= toleranciaSR && vAtual.pavioInferiorPct >= 0.32f;
                 boolean emResistenciaForteM5 = toquesResistencia >= 2 && Math.abs(vAtual.topoPavio - resistenciaTopo) <= toleranciaSR && vAtual.pavioSuperiorPct >= 0.32f;
 
-                if (emSuporteForteM5 && !iaDirecaoCache.equals("VENDA")) {
+                if (emSuporteForteM5 && iaAprovaCompra) {
                     acao = "COMPRA";
                     detalhe = "Retracao M5 Suporte (" + segRestantesVelaM5 + "s)";
                     estrategiaLabel = "Retracao";
                     qualidadeLabel = "Alta";
                     corVisor = Color.parseColor("#00E676");
                     registrarDisparoSinal(acao, detalhe, corVisor, segRestantesVelaM5 * 1000L, vAtual.topoCorpo);
-                } else if (emResistenciaForteM5 && !iaDirecaoCache.equals("COMPRA")) {
+                 } else if (emResistenciaForteM5 && iaAprovaVenda) {
                     acao = "VENDA";
                     detalhe = "Retracao M5 Resist. (" + segRestantesVelaM5 + "s)";
                     estrategiaLabel = "Retracao";
@@ -1074,15 +1083,15 @@ public class ScannerService extends Service {
                     corVisor = Color.parseColor("#FACC15");
                     registrarPreAlerta(acao, detalhe, corVisor);
                 }
-            } else if (acao.equals("AGUARDANDO") && cooldownLivre && (segRestantesVelaM5 <= 3 || segRestantesVelaM5 >= 297 || forcarManual)) {
-                if (fluxoM5Alta && (iaAprovaCompra || forcarManual)) {
+            } else if (acao.equals("AGUARDANDO") && cooldownLivre && (segRestantesVelaM5 <= 3 || segRestantesVelaM5 >= 297)) {
+                if (fluxoM5Alta && iaAprovaCompra) {
                     acao = "COMPRA";
                     detalhe = "Fluxo M5 + IA (" + iaConfiancaCache + "%)";
                     estrategiaLabel = "Fluxo M5";
                     qualidadeLabel = "Alta";
                     corVisor = Color.parseColor("#00E676");
                     registrarDisparoSinal(acao, detalhe, corVisor, 300000L, vAtual.topoCorpo);
-                } else if (fluxoM5Baixa && (iaAprovaVenda || forcarManual)) {
+                } else if (fluxoM5Baixa && iaAprovaVenda) {
                     acao = "VENDA";
                     detalhe = "Fluxo M5 + IA (" + iaConfiancaCache + "%)";
                     estrategiaLabel = "Fluxo M5";
@@ -1375,11 +1384,13 @@ public class ScannerService extends Service {
                 final int fConf = conf;
                 final String fMotivo = motivo;
                 mainHandler.post(() -> {
+                    if (!timeframeAtual.equals(timeframeSolicitado)) return;
                     iaDirecaoCache = fDir;
                     iaConfiancaCache = fConf;
                     iaMotivoCache = fMotivo;
                     iaUltimaRespostaTimestamp = System.currentTimeMillis();
-                    if (txtInfoIA != null) txtInfoIA.setText("IA: " + fDir + " (" + fConf + "%)");
+                    iaProximaTentativaTimestamp = 0L;
+            if (txtInfoIA != null) txtInfoIA.setText("IA: " + fDir + " (" + fConf + "%)");
                 });
 
             } catch (java.net.SocketTimeoutException ex) {
@@ -1403,7 +1414,17 @@ public class ScannerService extends Service {
             iaConfiancaCache = 0;
             iaUltimaRespostaTimestamp = 0L;
             iaMotivoCache = mensagem;
-            if (txtInfoIA != null) txtInfoIA.setText("IA: " + mensagem);
+            long esperaMs = mensagem.contains("503") ? 15000L
+                    : (mensagem.contains("429") ? 30000L
+                    : (mensagem.contains("30 segundos") ? 12000L : 10000L));
+            iaProximaTentativaTimestamp = System.currentTimeMillis() + esperaMs;
+            String resumo;
+            if (mensagem.contains("503")) resumo = "IA: indisponivel (503)";
+            else if (mensagem.contains("429")) resumo = "IA: limite atingido";
+            else if (mensagem.contains("Chave")) resumo = "IA: confira a chave";
+            else if (mensagem.contains("30 segundos")) resumo = "IA: tempo esgotado";
+            else resumo = "IA: falha de conexao";
+            if (txtInfoIA != null) txtInfoIA.setText(resumo);
             if (txtQualidadeVal != null) txtQualidadeVal.setText("Indisponivel");
             if (txtPorcentagemForca != null) txtPorcentagemForca.setText("—");
         });
