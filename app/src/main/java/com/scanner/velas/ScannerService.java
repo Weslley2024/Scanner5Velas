@@ -1264,19 +1264,22 @@ public class ScannerService extends Service {
                     });
                     return;
                 }
-                URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=" + apiKey.trim());
+                // Usa modelo atual e envia a chave no header, sem coloca-la na URL.
+                URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent");
                 HttpURLConnection conn = (HttpURLConnection) url.openConnection();
                 conn.setRequestMethod("POST");
-                conn.setRequestProperty("Content-Type", "application/json");
-                conn.setConnectTimeout(6000);
-                conn.setReadTimeout(6000);
+                conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                conn.setRequestProperty("x-goog-api-key", apiKey.trim());
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(15000);
                 conn.setDoOutput(true);
 
                 try (OutputStream os = conn.getOutputStream()) {
                     os.write(bodyObj.toString().getBytes("UTF-8"));
                 }
 
-                if (conn.getResponseCode() == 200) {
+                int responseCode = conn.getResponseCode();
+                if (responseCode == 200) {
                     BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
                     StringBuilder sb = new StringBuilder();
                     String line;
@@ -1323,9 +1326,43 @@ public class ScannerService extends Service {
                                 txtInfoIA.setText("IA: " + fDir + " (" + fConf + "%)");
                             }
                         });
+                    } else {
+                        String detalheErro = "Gemini HTTP " + responseCode;
+                        try {
+                            java.io.InputStream erroStream = conn.getErrorStream();
+                            if (erroStream != null) {
+                                BufferedReader er = new BufferedReader(new InputStreamReader(erroStream, "UTF-8"));
+                                StringBuilder erroBody = new StringBuilder();
+                                String erroLinha;
+                                while ((erroLinha = er.readLine()) != null) erroBody.append(erroLinha);
+                                er.close();
+                                if (erroBody.length() > 0) {
+                                    JSONObject erroJson = new JSONObject(erroBody.toString());
+                                    if (erroJson.has("error")) {
+                                        detalheErro += ": " + erroJson.getJSONObject("error").optString("message", "falha na API");
+                                    }
+                                }
+                            }
+                        } catch (Exception ignoredErro) {
+                        }
+                        final String msgErro = detalheErro;
+                        mainHandler.post(() -> {
+                            iaDirecaoCache = "NEUTRO";
+                            iaConfiancaCache = 0;
+                            iaMotivoCache = msgErro;
+                            if (txtInfoIA != null) txtInfoIA.setText("IA: " + msgErro);
+                        });
                     }
+                    conn.disconnect();
                 }
-            } catch (Exception ignored) {
+            } catch (Exception ex) {
+                final String msgErro = "Falha IA: " + ex.getClass().getSimpleName();
+                mainHandler.post(() -> {
+                    iaDirecaoCache = "NEUTRO";
+                    iaConfiancaCache = 0;
+                    iaMotivoCache = msgErro;
+                    if (txtInfoIA != null) txtInfoIA.setText("IA: " + msgErro);
+                });
             } finally {
                 iaEmExecucao = false;
             }
