@@ -1,12 +1,4 @@
-plugins { id 'com.android.application' }
-android {
-    namespace 'com.scanner.velas'
-    compileSdk 34
-    defaultConfig {
-        applicationId "com.scanner.velas"
-        minSdk 24
-        targetSdk 34
-        versionCode 1
-        versionName "1.0"
-    }
+plugins {
+    id 'com.android.application' version '8.2.2' apply false
+    id 'org.jetbrains.kotlin.android' version '1.9.22' apply false
 }
