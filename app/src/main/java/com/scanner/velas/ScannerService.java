@@ -113,6 +113,7 @@ public class ScannerService extends Service {
     private String sinalAtivoTexto = "";
     private String sinalAtivoDetalhe = "";
     private int sinalAtivoCor = Color.WHITE;
+    private boolean sinalAtivoEhPreAlerta = false;
 
     // Cache IA
     private long ultimaChamadaIA = 0;
@@ -336,50 +337,68 @@ public class ScannerService extends Service {
         rootView.setBackground(criarFundo("#E80B1018", 20, "#263244", 2));
         rootView.setPadding(12, 10, 12, 10);
 
-        // --- BARRA SUPERIOR PLACAR (OCULTADA AO MINIMIZAR) ---
+        // --- PLACAR COMPACTO: PONTUACAO EM UMA LINHA E BOTOES ABAIXO ---
         barraPlacar = new LinearLayout(this);
-        barraPlacar.setOrientation(LinearLayout.HORIZONTAL);
-        barraPlacar.setGravity(Gravity.CENTER_VERTICAL);
+        barraPlacar.setOrientation(LinearLayout.VERTICAL);
+        barraPlacar.setGravity(Gravity.CENTER);
         barraPlacar.setBackground(criarFundo("#131B26", 12, "#1E293B", 2));
-        barraPlacar.setPadding(10, 6, 10, 6);
+        barraPlacar.setPadding(6, 5, 6, 5);
 
         txtPlacar = new TextView(this);
-        txtPlacar.setText("WIN: 0 LOSS: 0");
+        txtPlacar.setText("WIN 0   |   LOSS 0");
         txtPlacar.setTextColor(Color.parseColor("#00E676"));
-        txtPlacar.setTextSize(10.5f);
+        txtPlacar.setTextSize(10f);
         txtPlacar.setTypeface(null, Typeface.BOLD);
-        barraPlacar.addView(txtPlacar, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f));
+        txtPlacar.setSingleLine(true);
+        txtPlacar.setMaxLines(1);
+        txtPlacar.setGravity(Gravity.CENTER);
+        txtPlacar.setIncludeFontPadding(false);
+        barraPlacar.addView(txtPlacar, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        btnModoPlacar = criarBotaoPequeno("PLACAR MANUAL", "#1E293B", "#38BDF8");
+        LinearLayout linhaBotoesPlacar = new LinearLayout(this);
+        linhaBotoesPlacar.setOrientation(LinearLayout.HORIZONTAL);
+        linhaBotoesPlacar.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams linhaPlacarLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        linhaPlacarLp.topMargin = 3;
+        barraPlacar.addView(linhaBotoesPlacar, linhaPlacarLp);
+
+        btnModoPlacar = criarBotaoPequeno("MANUAL", "#1E293B", "#38BDF8");
         btnModoPlacar.setOnClickListener(v -> {
             placarAutomatico = !placarAutomatico;
-            btnModoPlacar.setText(placarAutomatico ? "PLACAR AUTO" : "PLACAR MANUAL");
-            btnModoPlacar.setTextColor(placarAutomatico ? Color.parseColor("#00E676") : Color.parseColor("#38BDF8"));
+            btnModoPlacar.setText(placarAutomatico ? "AUTO" : "MANUAL");
+            btnModoPlacar.setTextColor(placarAutomatico
+                    ? Color.parseColor("#00E676") : Color.parseColor("#38BDF8"));
         });
-        barraPlacar.addView(btnModoPlacar);
+        linhaBotoesPlacar.addView(btnModoPlacar, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.25f));
 
-        Button btnAddWin = criarBotaoPequeno("+WIN", "#0F3D24", "#00E676");
+        Button btnAddWin = criarBotaoPequeno("+W", "#0F3D24", "#00E676");
         btnAddWin.setOnClickListener(v -> {
             wins++;
             atualizarTextoPlacar();
         });
-        barraPlacar.addView(btnAddWin);
+        linhaBotoesPlacar.addView(btnAddWin, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.8f));
 
-        Button btnAddLoss = criarBotaoPequeno("+LOSS", "#3F1219", "#FF5252");
+        Button btnAddLoss = criarBotaoPequeno("+L", "#3F1219", "#FF5252");
         btnAddLoss.setOnClickListener(v -> {
             losses++;
             atualizarTextoPlacar();
         });
-        barraPlacar.addView(btnAddLoss);
+        linhaBotoesPlacar.addView(btnAddLoss, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.8f));
 
-        Button btnZerar = criarBotaoPequeno("ZERA", "#1E293B", "#CBD5E1");
+        Button btnZerar = criarBotaoPequeno("ZERAR", "#1E293B", "#CBD5E1");
         btnZerar.setOnClickListener(v -> {
             wins = 0;
             losses = 0;
             operacaoAtiva = false;
             atualizarTextoPlacar();
         });
-        barraPlacar.addView(btnZerar);
+        linhaBotoesPlacar.addView(btnZerar, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.9f));
 
         rootView.addView(barraPlacar);
 
@@ -634,14 +653,14 @@ public class ScannerService extends Service {
         Button b = new Button(this);
         b.setText(texto);
         b.setTextColor(Color.parseColor(hexTxt));
-        b.setTextSize(9.5f);
+        b.setTextSize(8.5f);
         b.setTypeface(null, Typeface.BOLD);
         b.setBackground(criarFundo(hexBg, 10, "#334155", 1));
-        b.setPadding(10, 4, 10, 4);
+        b.setPadding(3, 2, 3, 2);
         b.setMinWidth(0);
         b.setMinimumWidth(0);
         b.setMinHeight(0);
-        b.setMinimumHeight(40);
+        b.setMinimumHeight(30);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -729,7 +748,7 @@ public class ScannerService extends Service {
     }
 
     private void atualizarTextoPlacar() {
-        txtPlacar.setText("WIN: " + wins + " LOSS: " + losses);
+        txtPlacar.setText("WIN " + wins + "   |   LOSS " + losses);
     }
 
     private void iniciarLoopRelogioEScan() {
@@ -891,7 +910,7 @@ public class ScannerService extends Service {
 
         long agora = System.currentTimeMillis();
         if (!iaEmExecucao && agora >= iaProximaTentativaTimestamp
-                && ((agora - ultimaChamadaIA >= 3500) || forcarManual)) {
+                && ((agora - ultimaChamadaIA >= 8000) || forcarManual)) {
             ultimaChamadaIA = agora;
             int xRecorteIA = Math.max(xInicio, vAtual.xCentro - (int) (screenWidth * 0.28f));
             int larguraIA = Math.max(80, Math.min(tela.getWidth() - xRecorteIA, xFim - xRecorteIA));
@@ -906,7 +925,8 @@ public class ScannerService extends Service {
 
         tela.recycle();
 
-        if (agora < sinalAtivoAte && !sinalAtivoTexto.isEmpty()) {
+        if (agora < sinalAtivoAte && !sinalAtivoTexto.isEmpty()
+                && !sinalAtivoEhPreAlerta) {
             atualizarVisorPrincipal(sinalAtivoTexto, sinalAtivoDetalhe, sinalAtivoCor);
             return;
         }
@@ -918,10 +938,12 @@ public class ScannerService extends Service {
         boolean iaRespostaRecente = iaUltimaRespostaTimestamp > 0L
                 && (agora - iaUltimaRespostaTimestamp) <= 15000L;
         boolean iaAprovaCompra = iaRespostaRecente
-                && iaDirecaoCache.equals("COMPRA") && iaConfiancaCache >= 70;
+                && iaDirecaoCache.equals("COMPRA") && iaConfiancaCache >= 60;
         boolean iaAprovaVenda = iaRespostaRecente
-                && iaDirecaoCache.equals("VENDA") && iaConfiancaCache >= 70;
-        boolean cooldownLivre = (agora - ultimoSinalTimestamp >= 12000);
+                && iaDirecaoCache.equals("VENDA") && iaConfiancaCache >= 60;
+        long cooldownMs = timeframeAtual.equals("10s") ? 8500L
+                : (timeframeAtual.equals("M1") ? 30000L : 60000L);
+        boolean cooldownLivre = (agora - ultimoSinalTimestamp >= cooldownMs);
 
         String acao = "AGUARDANDO";
         String detalhe = "Lendo velas atuais (" + iaMotivoCache + ")";
@@ -1090,15 +1112,26 @@ public class ScannerService extends Service {
                     estrategiaLabel = "Fluxo M5";
                     qualidadeLabel = "Alta";
                     corVisor = Color.parseColor("#00E676");
-                    registrarDisparoSinal(acao, detalhe, corVisor, 300000L, vAtual.topoCorpo);
+                    registrarDisparoSinal(acao, detalhe, corVisor, 10000L, vAtual.topoCorpo);
                 } else if (fluxoM5Baixa && iaAprovaVenda) {
                     acao = "VENDA";
                     detalhe = "Fluxo M5 + IA (" + iaConfiancaCache + "%)";
                     estrategiaLabel = "Fluxo M5";
                     qualidadeLabel = "Alta";
                     corVisor = Color.parseColor("#FF5252");
-                    registrarDisparoSinal(acao, detalhe, corVisor, 300000L, vAtual.baseCorpo);
+                    registrarDisparoSinal(acao, detalhe, corVisor, 10000L, vAtual.baseCorpo);
                 }
+            }
+        }
+
+        if (acao.equals("AGUARDANDO") && sinalAtivoEhPreAlerta) {
+            if (agora < sinalAtivoAte) {
+                acao = sinalAtivoTexto;
+                detalhe = sinalAtivoDetalhe;
+                corVisor = sinalAtivoCor;
+            } else {
+                sinalAtivoEhPreAlerta = false;
+                sinalAtivoTexto = "";
             }
         }
 
@@ -1125,6 +1158,7 @@ public class ScannerService extends Service {
         boolean mesmoAlerta = acao.equals(sinalAtivoTexto) && agora < sinalAtivoAte;
         if (!mesmoAlerta) {
             sinalAtivoAte = agora + 5000L;
+            sinalAtivoEhPreAlerta = true;
             sinalAtivoTexto = acao;
             sinalAtivoDetalhe = detalhe;
             sinalAtivoCor = cor;
@@ -1139,6 +1173,7 @@ public class ScannerService extends Service {
         ultimoSinalTimestamp = agora;
         // O sinal permanece na tela durante toda a expiracao configurada.
         sinalAtivoAte = agora + Math.max(4500L, duracaoOperacaoMs);
+        sinalAtivoEhPreAlerta = false;
         sinalAtivoTexto = acao;
         sinalAtivoDetalhe = detalhe;
         sinalAtivoCor = cor;
@@ -1426,7 +1461,7 @@ public class ScannerService extends Service {
             else resumo = "IA: falha de conexao";
             if (txtInfoIA != null) txtInfoIA.setText(resumo);
             if (txtQualidadeVal != null) txtQualidadeVal.setText("Indisponivel");
-            if (txtPorcentagemForca != null) txtPorcentagemForca.setText("—");
+            if (txtPorcentagemForca != null) txtPorcentagemForca.setText("â€”");
         });
     }
 
