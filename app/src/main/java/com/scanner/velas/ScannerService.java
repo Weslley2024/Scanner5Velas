@@ -119,7 +119,7 @@ public class ScannerService extends Service {
     private String iaDirecaoCache = "NEUTRO";
     private String iaMotivoCache = "Varredura Micro-Tendencia";
     private int iaConfiancaCache = 0;
-    private boolean iaEmExecucao = false;
+    private volatile boolean iaEmExecucao = false;
     private long iaUltimaRespostaTimestamp = 0L;
     private boolean capturaTemporariaOculta = false;
 
@@ -687,13 +687,13 @@ public class ScannerService extends Service {
 
     private void selecionarTimeframe(String tf) {
         timeframeAtual = tf;
+        // Nao apaga um alerta/sinal que ainda esteja dentro do prazo de exibicao.
+        // O cache da IA e invalidado para que o novo timeframe solicite uma analise propria.
         ultimoSinalTimestamp = 0;
-        sinalAtivoAte = 0;
         iaUltimaRespostaTimestamp = 0L;
         iaDirecaoCache = "NEUTRO";
         iaConfiancaCache = 0;
-        sinalAtivoTexto = "";
-        sinalAtivoDetalhe = "";
+        iaMotivoCache = "Aguardando analise do novo timeframe";
         operacaoAtiva = false;
 
         btn10s.setBackground(criarFundo(tf.equals("10s") ? "#00C853" : "#1E293B", 10, null, 0));
@@ -819,7 +819,10 @@ public class ScannerService extends Service {
         }
 
         if (velasAtuais.size() < 2) {
-            tela.recycle();
+            if (!tela.isRecycled()) tela.recycle();
+            if (forcarManual && txtSubStatus != null) {
+                txtSubStatus.setText("Poucas velas detectadas. Ajuste o grafico e tente novamente.");
+            }
             return;
         }
 
@@ -1233,161 +1236,166 @@ public class ScannerService extends Service {
         return lista;
     }
 
-    private void consultarIAMicroTendencia(final Bitmap recorte, final String microLocal, final int forcaLocal, final int supToques, final int resToques) {
-        iaEmExecucao = true;
-        new Thread(() -> {
-            try {
-                Bitmap reduzido = Bitmap.createScaledBitmap(recorte, 480, 320, true);
-                recorte.recycle();
+    private void consultarIAMicroTendencia(final Bitmap recorte, final String microLocal,
+            final int forcaLocal, final int supToques, final int resToques) {
+        if (recorte == null || iaEmExecucao) {
+            if (recorte != null && !recorte.isRecycled()) recorte.recycle();
+            return;
+        }
 
+        iaEmExecucao = true;
+        final String timeframeSolicitado = timeframeAtual;
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            Bitmap reduzido = null;
+            try {
+                reduzido = Bitmap.createScaledBitmap(recorte, 480, 320, true);
                 ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                reduzido.compress(Bitmap.CompressFormat.JPEG, 75, baos);
-                reduzido.recycle();
+                reduzido.compress(Bitmap.CompressFormat.JPEG, 72, baos);
                 String base64Img = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
 
-                String prompt = "Analise apenas as ultimas 4 a 5 velas mais recentes na ponta direita deste grafico de opcoes binarias (ignore velas antigas a esquerda). "
-                        + "Timeframe: " + timeframeAtual + " | Micro-tendencia local: " + microLocal + " | Forca vela: " + forcaLocal + "% | "
-                        + "Toques Suporte: " + supToques + " | Toques Resistencia: " + resToques + ". "
-                        + "Responda APENAS no formato exato: DIRECAO|CONFIANCA_0_A_100|MOTIVO_CURTO_SEM_ACENTO "
-                        + "Exemplo: COMPRA|84|Micro alta limpa na ponta direita";
+                String prompt = "Analise visualmente apenas as ultimas 4 a 5 velas mais recentes na ponta direita "
+                        + "do grafico. Nao invente dados e nao prometa resultado. "
+                        + "Timeframe: " + timeframeSolicitado + " | Tendencia local: " + microLocal
+                        + " | Forca do corpo: " + forcaLocal + "% | Toques suporte: " + supToques
+                        + " | Toques resistencia: " + resToques + ". "
+                        + "Responda em uma unica linha no formato DIRECAO|CONFIANCA_0_A_100|MOTIVO_CURTO. "
+                        + "DIRECAO deve ser COMPRA, VENDA ou NEUTRO. Se a imagem nao permitir leitura clara, "
+                        + "responda NEUTRO|0|Grafico sem leitura clara.";
 
                 JSONObject textPart = new JSONObject();
                 textPart.put("text", prompt);
-
                 JSONObject inlineData = new JSONObject();
                 inlineData.put("mime_type", "image/jpeg");
                 inlineData.put("data", base64Img);
-
                 JSONObject imgPart = new JSONObject();
                 imgPart.put("inline_data", inlineData);
-
                 JSONArray parts = new JSONArray();
                 parts.put(textPart);
                 parts.put(imgPart);
-
                 JSONObject contentObj = new JSONObject();
                 contentObj.put("parts", parts);
-
                 JSONArray contents = new JSONArray();
                 contents.put(contentObj);
-
                 JSONObject bodyObj = new JSONObject();
                 bodyObj.put("contents", contents);
 
                 String apiKey = getSharedPreferences(PREFS_CONFIG, MODE_PRIVATE)
                         .getString(PREF_GEMINI_KEY, "");
                 if (apiKey == null || apiKey.trim().isEmpty()) {
-                    mainHandler.post(() -> {
-                        iaDirecaoCache = "NEUTRO";
-                        iaConfiancaCache = 0;
-                        iaMotivoCache = "Configure a chave Gemini";
-                        if (txtInfoIA != null) txtInfoIA.setText("IA: chave nao configurada");
-                    });
+                    publicarErroGemini("Chave Gemini nao configurada");
                     return;
                 }
-                // Usa modelo atual e envia a chave no header, sem coloca-la na URL.
+
                 URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent");
-                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                conn = (HttpURLConnection) url.openConnection();
                 conn.setRequestMethod("POST");
                 conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
                 conn.setRequestProperty("x-goog-api-key", apiKey.trim());
-                conn.setConnectTimeout(10000);
-                conn.setReadTimeout(15000);
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(30000);
                 conn.setDoOutput(true);
+                conn.setUseCaches(false);
 
+                byte[] payload = bodyObj.toString().getBytes("UTF-8");
+                conn.setFixedLengthStreamingMode(payload.length);
                 try (OutputStream os = conn.getOutputStream()) {
-                    os.write(bodyObj.toString().getBytes("UTF-8"));
+                    os.write(payload);
+                    os.flush();
                 }
 
                 int responseCode = conn.getResponseCode();
-                if (responseCode == 200) {
-                    BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
-                    StringBuilder sb = new StringBuilder();
-                    String line;
-                    while ((line = br.readLine()) != null) {
-                        sb.append(line);
+                java.io.InputStream responseStream = (responseCode >= 200 && responseCode < 300)
+                        ? conn.getInputStream() : conn.getErrorStream();
+
+                StringBuilder responseBody = new StringBuilder();
+                if (responseStream != null) {
+                    try (BufferedReader br = new BufferedReader(
+                            new InputStreamReader(responseStream, "UTF-8"))) {
+                        String line;
+                        while ((line = br.readLine()) != null) responseBody.append(line);
                     }
-                    br.close();
-
-                    JSONObject respJson = new JSONObject(sb.toString());
-                    String textoIA = respJson.getJSONArray("candidates")
-                            .getJSONObject(0)
-                            .getJSONObject("content")
-                            .getJSONArray("parts")
-                            .getJSONObject(0)
-                            .getString("text")
-                            .trim();
-
-                    String[] partes = textoIA.split(Pattern.quote("|"));
-                    if (partes.length >= 3) {
-                        String dir = partes[0].trim().toUpperCase(Locale.ROOT);
-                        if (dir.contains("COMPRA") || dir.contains("CALL")) dir = "COMPRA";
-                        else if (dir.contains("VENDA") || dir.contains("PUT")) dir = "VENDA";
-                        else dir = "NEUTRO";
-
-                        int conf = 70;
-                        try {
-                            conf = Integer.parseInt(partes[1].replaceAll("[^0-9]", ""));
-                        } catch (Exception ignored) {
-                        }
-
-                        String mot = partes[2].trim();
-                        if (mot.length() > 36) mot = mot.substring(0, 36);
-
-                        final String fDir = dir;
-                        final int fConf = conf;
-                        final String fMot = mot;
-
-                        mainHandler.post(() -> {
-                            iaDirecaoCache = fDir;
-                            iaConfiancaCache = Math.max(0, Math.min(100, fConf));
-                            iaMotivoCache = fMot;
-                            iaUltimaRespostaTimestamp = System.currentTimeMillis();
-                            if (txtInfoIA != null) {
-                                txtInfoIA.setText("IA: " + fDir + " (" + fConf + "%)");
-                            }
-                        });
-                    } else {
-                        String detalheErro = "Gemini HTTP " + responseCode;
-                        try {
-                            java.io.InputStream erroStream = conn.getErrorStream();
-                            if (erroStream != null) {
-                                BufferedReader er = new BufferedReader(new InputStreamReader(erroStream, "UTF-8"));
-                                StringBuilder erroBody = new StringBuilder();
-                                String erroLinha;
-                                while ((erroLinha = er.readLine()) != null) erroBody.append(erroLinha);
-                                er.close();
-                                if (erroBody.length() > 0) {
-                                    JSONObject erroJson = new JSONObject(erroBody.toString());
-                                    if (erroJson.has("error")) {
-                                        detalheErro += ": " + erroJson.getJSONObject("error").optString("message", "falha na API");
-                                    }
-                                }
-                            }
-                        } catch (Exception ignoredErro) {
-                        }
-                        final String msgErro = detalheErro;
-                        mainHandler.post(() -> {
-                            iaDirecaoCache = "NEUTRO";
-                            iaConfiancaCache = 0;
-                            iaMotivoCache = msgErro;
-                            if (txtInfoIA != null) txtInfoIA.setText("IA: " + msgErro);
-                        });
-                    }
-                    conn.disconnect();
                 }
-            } catch (Exception ex) {
-                final String msgErro = "Falha IA: " + ex.getClass().getSimpleName();
+
+                if (responseCode < 200 || responseCode >= 300) {
+                    String msg = "Gemini HTTP " + responseCode;
+                    try {
+                        JSONObject err = new JSONObject(responseBody.toString());
+                        JSONObject errObj = err.optJSONObject("error");
+                        if (errObj != null) {
+                            String apiMsg = errObj.optString("message", "");
+                            if (!apiMsg.isEmpty()) msg += ": " + apiMsg;
+                        }
+                    } catch (Exception ignored) { }
+                    publicarErroGemini(msg);
+                    return;
+                }
+
+                JSONObject respJson = new JSONObject(responseBody.toString());
+                JSONArray candidates = respJson.optJSONArray("candidates");
+                if (candidates == null || candidates.length() == 0) {
+                    publicarErroGemini("Gemini retornou resposta vazia ou bloqueada");
+                    return;
+                }
+
+                JSONObject candidate = candidates.optJSONObject(0);
+                JSONObject contentObjResp = candidate == null ? null : candidate.optJSONObject("content");
+                JSONArray responseParts = contentObjResp == null ? null : contentObjResp.optJSONArray("parts");
+                JSONObject firstPart = responseParts == null ? null : responseParts.optJSONObject(0);
+                String textoIA = firstPart == null ? "" : firstPart.optString("text", "").trim();
+                String[] partes = textoIA.split(Pattern.quote("|"), 3);
+                if (partes.length < 2) {
+                    publicarErroGemini("Formato de resposta Gemini invalido");
+                    return;
+                }
+
+                String dir = partes[0].trim().toUpperCase(Locale.ROOT);
+                if (dir.contains("COMPRA") || dir.contains("CALL")) dir = "COMPRA";
+                else if (dir.contains("VENDA") || dir.contains("PUT")) dir = "VENDA";
+                else dir = "NEUTRO";
+
+                int conf = 0;
+                try {
+                    conf = Integer.parseInt(partes[1].replaceAll("[^0-9]", ""));
+                } catch (Exception ignored) { }
+                conf = Math.max(0, Math.min(100, conf));
+                String motivo = partes.length >= 3 ? partes[2].trim() : "Analise concluida";
+                if (motivo.length() > 48) motivo = motivo.substring(0, 48);
+
+                final String fDir = dir;
+                final int fConf = conf;
+                final String fMotivo = motivo;
                 mainHandler.post(() -> {
-                    iaDirecaoCache = "NEUTRO";
-                    iaConfiancaCache = 0;
-                    iaMotivoCache = msgErro;
-                    if (txtInfoIA != null) txtInfoIA.setText("IA: " + msgErro);
+                    iaDirecaoCache = fDir;
+                    iaConfiancaCache = fConf;
+                    iaMotivoCache = fMotivo;
+                    iaUltimaRespostaTimestamp = System.currentTimeMillis();
+                    if (txtInfoIA != null) txtInfoIA.setText("IA: " + fDir + " (" + fConf + "%)");
                 });
+
+            } catch (java.net.SocketTimeoutException ex) {
+                publicarErroGemini("Tempo limite da Gemini (30s). Verifique a conexao.");
+            } catch (java.io.IOException ex) {
+                publicarErroGemini("Falha de rede Gemini: " + ex.getClass().getSimpleName());
+            } catch (Exception ex) {
+                publicarErroGemini("Falha Gemini: " + ex.getClass().getSimpleName());
             } finally {
+                if (conn != null) conn.disconnect();
+                if (reduzido != null && !reduzido.isRecycled()) reduzido.recycle();
+                if (recorte != null && !recorte.isRecycled()) recorte.recycle();
                 iaEmExecucao = false;
             }
-        }).start();
+        }, "KestrelGeminiRequest").start();
+    }
+
+    private void publicarErroGemini(final String mensagem) {
+        mainHandler.post(() -> {
+            iaDirecaoCache = "NEUTRO";
+            iaConfiancaCache = 0;
+            iaUltimaRespostaTimestamp = 0L;
+            iaMotivoCache = mensagem;
+            if (txtInfoIA != null) txtInfoIA.setText("IA: " + mensagem);
+        });
     }
 
     @Override
