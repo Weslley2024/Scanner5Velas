@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace 'com.wesley.scanner5velas'
+    namespace 'com.scanner.velas'
     compileSdk 34
 
     defaultConfig {
-        applicationId "com.wesley.scanner5velas"
+        applicationId "com.scanner.velas"
         minSdk 26
         targetSdk 34
         versionCode 1
