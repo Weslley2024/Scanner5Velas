@@ -23,11 +23,45 @@
         android:textSize="14sp"
         android:layout_marginTop="8dp"/>
 
+    <EditText
+        android:id="@+id/etApiKey"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:hint="Cole aqui sua chave da API Gemini"
+        android:textColorHint="#777777"
+        android:textColor="#FFFFFF"
+        android:inputType="textPassword"/>
+
+    <RadioGroup
+        android:id="@+id/rgTimeframe"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="12dp">
+
+        <RadioButton
+            android:id="@+id/rbM1"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="M1 (10s)"
+            android:textColor="#FFFFFF"
+            android:checked="true"/>
+
+        <RadioButton
+            android:id="@+id/rbM5"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="M5 (1 vela)"
+            android:textColor="#FFFFFF"
+            android:layout_marginStart="24dp"/>
+    </RadioGroup>
+
     <Button
         android:id="@+id/btnStart"
         android:layout_width="match_parent"
         android:layout_height="56dp"
-        android:layout_marginTop="32dp"
+        android:layout_marginTop="24dp"
         android:text="INICIAR SCANNER"
         android:textColor="#000000"
         android:backgroundTint="#00FF88"/>
