@@ -1,298 +1,553 @@
-package com.wesley.scanner5velas
+package com.scanner.velas;
 
-import android.app.*
-import android.content.Context
-import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.PixelFormat
-import android.hardware.display.DisplayManager
-import android.hardware.display.VirtualDisplay
-import android.media.ImageReader
-import android.media.projection.MediaProjection
-import android.media.projection.MediaProjectionManager
-import android.os.Build
-import android.os.IBinder
-import android.util.Base64
-import android.view.*
-import android.widget.TextView
-import androidx.core.app.NotificationCompat
-import kotlinx.coroutines.*
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.ByteArrayOutputStream
-import java.util.Calendar
-import java.util.TimeZone
-import java.util.concurrent.TimeUnit
+import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.hardware.display.DisplayManager;
+import android.hardware.display.VirtualDisplay;
+import android.media.Image;
+import android.media.ImageReader;
+import android.media.projection.MediaProjection;
+import android.media.projection.MediaProjectionManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.IBinder;
+import android.os.Looper;
+import android.util.Base64;
+import android.util.DisplayMetrics;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
 
-class ScannerService : Service() {
+import org.json.JSONArray;
+import org.json.JSONObject;
 
-    private lateinit var mediaProjection: MediaProjection
-    private lateinit var virtualDisplay: VirtualDisplay
-    private lateinit var imageReader: ImageReader
-    private lateinit var tvSignal: TextView
-    private lateinit var windowManager: WindowManager
-    private var timeframe = "M1"
-    private var apiKey = ""
-    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.ByteBuffer;
+import java.util.Calendar;
+import java.util.Locale;
+import java.util.TimeZone;
 
-    private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .build()
+public class ScannerService extends Service {
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        createNotificationChannel()
+    // ATENÇÃO: Troque a chave abaixo por uma nova gerada no Google AI Studio.
+    private static final String FALLBACK_API_KEY = "";
+    private static final String GEMINI_ENDPOINT =
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-lite:generateContent";
+    private static final String CHANNEL_ID = "kestrel_scanner_channel";
 
-        val pendingIntent = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
+    private WindowManager windowManager;
+    private LinearLayout rootView;
+    private WindowManager.LayoutParams windowParams;
 
-        val notification = NotificationCompat.Builder(this, "scanner_channel")
-            .setContentTitle("Scanner5Velas ativo")
-            .setContentText("Analisando gráfico...")
-            .setSmallIcon(android.R.drawable.ic_menu_camera)
-            .setContentIntent(pendingIntent)
-            .build()
+    private MediaProjection mediaProjection;
+    private VirtualDisplay virtualDisplay;
+    private ImageReader imageReader;
+    private HandlerThread captureThread;
+    private Handler captureHandler;
+    private Handler mainHandler;
+
+    private int screenWidth = 1080;
+    private int screenHeight = 2400;
+    private int screenDensity = 420;
+
+    private TextView txtStatus;
+    private TextView txtTimer;
+    private TextView txtIA;
+    private ProgressBar barraForca;
+
+    private int wins = 0;
+    private int losses = 0;
+    private boolean escaneandoAuto = true;
+    private String timeframeAtual = "M1"; // "10s", "M1", "M5"
+    private String apiKey = "";
+
+    private long sinalAtivoAte = 0;
+    private String sinalAtivoTexto = "SCANNING";
+    private int sinalAtivoCor = Color.WHITE;
+
+    private long ultimaChamadaIA = 0;
+    private long iaBloqueadaAte = 0;
+    private boolean iaEmExecucao = false;
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        mainHandler = new Handler(Looper.getMainLooper());
+        captureThread = new HandlerThread("ScannerCaptureThread");
+        captureThread.start();
+        captureHandler = new Handler(captureThread.getLooper());
+        windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
+        atualizarDimensoes();
+    }
+
+    private void atualizarDimensoes() {
+        DisplayMetrics metrics = new DisplayMetrics();
+        if (windowManager != null) {
+            windowManager.getDefaultDisplay().getRealMetrics(metrics);
+            screenWidth = metrics.widthPixels;
+            screenHeight = metrics.heightPixels;
+            screenDensity = metrics.densityDpi;
+        }
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        iniciarNotificacao();
+
+        if (rootView == null) {
+            construirPainelFlutuante();
+            iniciarLoop();
+        }
+
+        if (intent != null && mediaProjection == null) {
+            int resultCode = intent.getIntExtra("RESULT_CODE", -1);
+            Intent data = intent.getParcelableExtra("DATA");
+            if (resultCode == Activity.RESULT_OK && data != null) {
+                try {
+                    MediaProjectionManager mpm = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
+                    if (mpm != null) {
+                        mediaProjection = mpm.getMediaProjection(resultCode, data);
+                        configurarCapturaTela();
+                    }
+                } catch (Exception e) {
+                    atualizarStatus("Erro captura", Color.RED);
+                }
+            }
+        }
+
+        if (intent != null && intent.hasExtra("timeframe")) {
+            timeframeAtual = intent.getStringExtra("timeframe");
+        }
+
+        Context ctx = getApplicationContext();
+        String savedKey = ctx.getSharedPreferences("scanner", Context.MODE_PRIVATE).getString("api_key", "");
+        apiKey = (savedKey != null && !savedKey.trim().isEmpty()) ? savedKey.trim() : FALLBACK_API_KEY;
+
+        return START_STICKY;
+    }
+
+    private void iniciarNotificacao() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(
+                    CHANNEL_ID,
+                    "Scanner5Velas",
+                    NotificationManager.IMPORTANCE_LOW
+            );
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            if (manager != null) manager.createNotificationChannel(channel);
+        }
+
+        Notification.Builder builder = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                ? new Notification.Builder(this, CHANNEL_ID)
+                : new Notification.Builder(this);
+
+        Notification notif = builder
+                .setContentTitle("Scanner5Velas ativo")
+                .setContentText("Analisando gráfico...")
+                .setSmallIcon(android.R.drawable.ic_menu_compass)
+                .build();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                1,
-                notification,
-                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-            )
+            startForeground(1, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
         } else {
-            startForeground(1, notification)
-        }
-
-        val prefs = getSharedPreferences("scanner", Context.MODE_PRIVATE)
-        timeframe = prefs.getString("timeframe", "M1") ?: "M1"
-        apiKey = prefs.getString("api_key", "") ?: ""
-
-        val resultCode = intent?.getIntExtra("resultCode", 0) ?: 0
-        val data = intent?.getParcelableExtra<Intent>("data")
-        val manager = getSystemService(MediaProjectionManager::class.java)
-        mediaProjection = manager.getMediaProjection(resultCode, data!!)
-
-        val metrics = resources.displayMetrics
-        val w = metrics.widthPixels
-        val h = metrics.heightPixels
-
-        imageReader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
-        virtualDisplay = mediaProjection.createVirtualDisplay(
-            "ScannerCapture", w, h, metrics.densityDpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            imageReader.surface, null, null
-        )
-
-        showOverlay()
-        startScanLoop()
-        return START_STICKY
-    }
-
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                "scanner_channel",
-                "Scanner",
-                NotificationManager.IMPORTANCE_LOW
-            )
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(channel)
+            startForeground(1, notif);
         }
     }
 
-    private fun showOverlay() {
-        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        val params = WindowManager.LayoutParams().apply {
-            type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            else
-                WindowManager.LayoutParams.TYPE_PHONE
-            flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-            width = WindowManager.LayoutParams.WRAP_CONTENT
-            height = WindowManager.LayoutParams.WRAP_CONTENT
-            gravity = Gravity.TOP or Gravity.END
-            x = 20; y = 120
-            format = PixelFormat.TRANSLUCENT
-        }
-
-        tvSignal = TextView(this).apply {
-            text = "SCANNING"
-            textSize = 18f
-            setTextColor(0xFFFFFFFF.toInt())
-            setBackgroundColor(0xCC000000.toInt())
-            setPadding(24, 12, 24, 12)
-        }
-        windowManager.addView(tvSignal, params)
-    }
-
-    private fun startScanLoop() {
-        scope.launch {
-            while (isActive) {
-                val restante = segundosRestantes(timeframe)
-                if (restante <= 8) {
-                    val roi = captureRoi()
-                    if (roi != null) {
-                        val ia = callAI(roi, timeframe)
-                        val final = finalDecision(ia)
-                        withContext(Dispatchers.Main) { updateOverlay(final) }
-                    }
-                } else {
-                    withContext(Dispatchers.Main) {
-                        tvSignal.text = "SCANNING (${restante}s)"
-                        tvSignal.setTextColor(0xFFFFFFFF.toInt())
-                    }
+    private void configurarCapturaTela() {
+        if (mediaProjection == null) return;
+        try {
+            mediaProjection.registerCallback(new MediaProjection.Callback() {
+                @Override
+                public void onStop() {
+                    liberarCaptura();
                 }
-                delay(1000)
-            }
+            }, captureHandler);
+
+            if (imageReader != null) imageReader.close();
+            imageReader = ImageReader.newInstance(screenWidth, screenHeight, PixelFormat.RGBA_8888, 2);
+            virtualDisplay = mediaProjection.createVirtualDisplay(
+                    "ScannerCapture",
+                    screenWidth,
+                    screenHeight,
+                    screenDensity,
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                    imageReader.getSurface(),
+                    null,
+                    captureHandler
+            );
+        } catch (Exception e) {
+            atualizarStatus("Erro VirtualDisplay", Color.RED);
         }
     }
 
-    private fun captureRoi(): Bitmap? {
-        val image = imageReader.acquireLatestImage() ?: return null
-        val plane = image.planes[0]
-        val buffer = plane.buffer
-        val bitmap = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
-        bitmap.copyPixelsFromBuffer(buffer)
-        image.close()
-
-        val x1 = (bitmap.width * 0.55).toInt()
-        val x2 = (bitmap.width * 0.98).toInt()
-        val y1 = (bitmap.height * 0.15).toInt()
-        val y2 = (bitmap.height * 0.75).toInt()
-        return Bitmap.createBitmap(bitmap, x1, y1, x2 - x1, y2 - y1)
+    private void liberarCaptura() {
+        try {
+            if (virtualDisplay != null) { virtualDisplay.release(); virtualDisplay = null; }
+            if (imageReader != null) { imageReader.close(); imageReader = null; }
+            if (mediaProjection != null) { mediaProjection.stop(); mediaProjection = null; }
+        } catch (Exception ignored) {}
     }
 
-    private fun segundosRestantes(tf: String): Int {
-        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
-        val sec = cal.get(Calendar.SECOND)
-        return when (tf) {
-            "M1" -> 60 - sec
-            "M5" -> 300 - ((cal.get(Calendar.MINUTE) % 5) * 60 + sec)
-            else -> 60 - sec
-        }
-    }
+    private void construirPainelFlutuante() {
+        rootView = new LinearLayout(this);
+        rootView.setOrientation(LinearLayout.VERTICAL);
+        rootView.setPadding(24, 16, 24, 16);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.parseColor("#CC0B0F19"));
+        bg.setCornerRadius(24);
+        bg.setStroke(2, Color.parseColor("#00FF88"));
+        rootView.setBackground(bg);
 
-    private fun updateOverlay(result: String) {
-        when (result) {
-            "COMPRA_FORTE" -> { tvSignal.text = "COMPRA FORTE"; tvSignal.setTextColor(0xFF00FF88.toInt()) }
-            "COMPRA_FRACO" -> { tvSignal.text = "COMPRA FRACO"; tvSignal.setTextColor(0xFF88FF88.toInt()) }
-            "VENDA_FORTE" -> { tvSignal.text = "VENDA FORTE"; tvSignal.setTextColor(0xFFFF4444.toInt()) }
-            "VENDA_FRACO" -> { tvSignal.text = "VENDA FRACO"; tvSignal.setTextColor(0xFFFF8888.toInt()) }
-            else -> { tvSignal.text = "AGUARDAR"; tvSignal.setTextColor(0xFFAAAAAA.toInt()) }
-        }
-    }
+        txtStatus = new TextView(this);
+        txtStatus.setText("SCANNING");
+        txtStatus.setTextColor(Color.WHITE);
+        txtStatus.setTextSize(16);
+        txtStatus.setTypeface(Typeface.DEFAULT_BOLD);
+        rootView.addView(txtStatus);
 
-    private suspend fun callAI(roi: Bitmap, tf: String): SignalResult {
-        if (apiKey.isBlank()) {
-            return SignalResult("AGUARDAR", "FRACO", 0, "neutro", "nenhum")
-        }
+        txtTimer = new TextView(this);
+        txtTimer.setText("--");
+        txtTimer.setTextColor(Color.parseColor("#AAAAAA"));
+        txtTimer.setTextSize(12);
+        rootView.addView(txtTimer);
 
-        return try {
-            val baos = ByteArrayOutputStream()
-            roi.compress(Bitmap.CompressFormat.JPEG, 80, baos)
-            val base64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+        txtIA = new TextView(this);
+        txtIA.setText("IA: aguardando");
+        txtIA.setTextColor(Color.parseColor("#88FF88"));
+        txtIA.setTextSize(11);
+        rootView.addView(txtIA);
 
-            val prompt = """
-                Você é um analista quantitativo de opções binárias.
-                Analise a imagem recortada do gráfico (lado direito, últimas velas).
-                Timeframe: $tf.
-                Identifique padrão de vela, suporte/resistência próximo, fluxo e tendência.
-                Responda SOMENTE com JSON válido:
-                {
-                  "sinal": "COMPRA" | "VENDA" | "AGUARDAR",
-                  "forca": "FORTE" | "FRACO",
-                  "expiracao_sugerida": "10s" | "1 vela" | "2 velas",
-                  "motivo": "curto",
-                  "nivel_chave": "suporte" | "resistencia" | "nenhum",
-                  "fluxo": "comprador" | "vendedor" | "neutro",
-                  "confianca": 0-100
+        barraForca = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        barraForca.setMax(100);
+        barraForca.setProgress(0);
+        rootView.addView(barraForca);
+
+        // Arrastar painel
+        rootView.setOnTouchListener(new View.OnTouchListener() {
+            float dx, dy;
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                switch (event.getAction()) {
+                    case MotionEvent.ACTION_DOWN:
+                        dx = event.getRawX() - windowParams.x;
+                        dy = event.getRawY() - windowParams.y;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        windowParams.x = (int) (event.getRawX() - dx);
+                        windowParams.y = (int) (event.getRawY() - dy);
+                        windowManager.updateViewLayout(rootView, windowParams);
+                        return true;
                 }
-                Se não houver confluência clara, retorne AGUARDAR/FRACO.
-            """.trimIndent()
-
-            val jsonBody = JSONObject().apply {
-                put("contents", JSONArray().put(JSONObject().apply {
-                    put("parts", JSONArray().apply {
-                        put(JSONObject().put("text", prompt))
-                        put(JSONObject().put("inline_data", JSONObject().apply {
-                            put("mime_type", "image/jpeg")
-                            put("data", base64)
-                        }))
-                    })
-                }))
+                return false;
             }
+        });
 
-            val request = Request.Builder()
-                .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$apiKey")
-                .post(jsonBody.toString().toRequestBody("application/json".toMediaType()))
-                .build()
+        windowParams = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                        ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                        : WindowManager.LayoutParams.TYPE_PHONE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+        );
+        windowParams.gravity = Gravity.TOP | Gravity.END;
+        windowParams.x = 24;
+        windowParams.y = 180;
 
-            val response = httpClient.newCall(request).execute()
-            val body = response.body?.string() ?: ""
-
-            val text = JSONObject(body)
-                .getJSONArray("candidates")
-                .getJSONObject(0)
-                .getJSONObject("content")
-                .getJSONArray("parts")
-                .getJSONObject(0)
-                .getString("text")
-
-            val clean = text.replace("```json", "").replace("```", "").trim()
-            val obj = JSONObject(clean)
-
-            SignalResult(
-                sinal = obj.optString("sinal", "AGUARDAR"),
-                forca = obj.optString("forca", "FRACO"),
-                confianca = obj.optInt("confianca", 0),
-                fluxo = obj.optString("fluxo", "neutro"),
-                nivelChave = obj.optString("nivel_chave", "nenhum")
-            )
-        } catch (e: Exception) {
-            SignalResult("AGUARDAR", "FRACO", 0, "neutro", "nenhum")
+        try {
+            windowManager.addView(rootView, windowParams);
+        } catch (Exception e) {
+            // Se falhar, evita crash
         }
     }
 
-    private fun finalDecision(ia: SignalResult): String {
-        if (ia.sinal == "AGUARDAR") return "AGUARDAR"
-        var pontos = 0
-        if (ia.forca == "FORTE") pontos += 2
-        if (ia.fluxo == if (ia.sinal == "COMPRA") "comprador" else "vendedor") pontos += 1
-        if (ia.nivelChave != "nenhum") pontos += 1
-        if (ia.confianca >= 70) pontos += 1
-        val direcao = if (ia.sinal == "COMPRA") "COMPRA" else "VENDA"
-        return when {
-            pontos >= 5 -> "${direcao}_FORTE"
-            pontos >= 3 -> "${direcao}_FRACO"
-            else -> "AGUARDAR"
+    private void atualizarStatus(final String txt, final int cor) {
+        mainHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                if (txtStatus != null) {
+                    txtStatus.setText(txt);
+                    txtStatus.setTextColor(cor);
+                }
+            }
+        });
+    }
+
+    private void atualizarTimer(final String txt) {
+        mainHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                if (txtTimer != null) txtTimer.setText(txt);
+            }
+        });
+    }
+
+    private void atualizarIA(final String txt, final int forca) {
+        mainHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                if (txtIA != null) txtIA.setText(txt);
+                if (barraForca != null) barraForca.setProgress(forca);
+            }
+        });
+    }
+
+    private void iniciarLoop() {
+        mainHandler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                tick();
+                mainHandler.postDelayed(this, 1000);
+            }
+        }, 1000);
+    }
+
+    private void tick() {
+        int restante = segundosRestantes(timeframeAtual);
+        atualizarTimer("Vela: " + restante + "s");
+
+        if (System.currentTimeMillis() < sinalAtivoAte) {
+            atualizarStatus(sinalAtivoTexto, sinalAtivoCor);
+            return;
+        }
+
+        if (!escaneandoAuto) {
+            atualizarStatus("PAUSADO", Color.GRAY);
+            return;
+        }
+
+        if (restante <= 8) {
+            if (!iaEmExecucao && System.currentTimeMillis() > iaBloqueadaAte
+                    && System.currentTimeMillis() - ultimaChamadaIA > 6000) {
+                analisarComIA();
+            }
+        } else {
+            atualizarStatus("SCANNING", Color.WHITE);
         }
     }
 
-    override fun onDestroy() {
-        scope.cancel()
-        if (::virtualDisplay.isInitialized) virtualDisplay.release()
-        if (::imageReader.isInitialized) imageReader.close()
-        if (::mediaProjection.isInitialized) mediaProjection.stop()
-        if (::windowManager.isInitialized && ::tvSignal.isInitialized) {
-            try { windowManager.removeView(tvSignal) } catch (_: Exception) {}
+    private int segundosRestantes(String tf) {
+        Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+        int sec = cal.get(Calendar.SECOND);
+        if ("M5".equals(tf)) {
+            int min = cal.get(Calendar.MINUTE) % 5;
+            return 300 - (min * 60 + sec);
         }
-        super.onDestroy()
+        if ("M1".equals(tf)) {
+            return 60 - sec;
+        }
+        // "10s" ou padrão: ciclo de 60s (10s finais)
+        return 60 - sec;
     }
 
-    override fun onBind(intent: Intent?): IBinder? = null
+    private Bitmap capturarTela() {
+        if (imageReader == null) return null;
+        Image image = null;
+        try {
+            image = imageReader.acquireLatestImage();
+            if (image == null) return null;
+            Image.Plane[] planes = image.getPlanes();
+            ByteBuffer buffer = planes[0].getBuffer();
+            int pixelStride = planes[0].getPixelStride();
+            int rowStride = planes[0].getRowStride();
+            int rowPadding = rowStride - pixelStride * screenWidth;
+
+            Bitmap bmp = Bitmap.createBitmap(
+                    screenWidth + rowPadding / pixelStride,
+                    screenHeight,
+                    Bitmap.Config.ARGB_8888
+            );
+            bmp.copyPixelsFromBuffer(buffer);
+            return Bitmap.createBitmap(bmp, 0, 0, screenWidth, screenHeight);
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (image != null) image.close();
+        }
+    }
+
+    private void analisarComIA() {
+        if (apiKey == null || apiKey.trim().isEmpty()) {
+            atualizarStatus("SEM CHAVE API", Color.YELLOW);
+            return;
+        }
+        iaEmExecucao = true;
+        ultimaChamadaIA = System.currentTimeMillis();
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Bitmap full = capturarTela();
+                    if (full == null) {
+                        atualizarStatus("SEM CAPTURA", Color.YELLOW);
+                        return;
+                    }
+
+                    // Recorte ROI (lado direito)
+                    int x1 = (int) (full.getWidth() * 0.55);
+                    int x2 = (int) (full.getWidth() * 0.98);
+                    int y1 = (int) (full.getHeight() * 0.15);
+                    int y2 = (int) (full.getHeight() * 0.75);
+                    Bitmap roi = Bitmap.createBitmap(full, x1, y1, x2 - x1, y2 - y1);
+
+                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                    roi.compress(Bitmap.CompressFormat.JPEG, 80, baos);
+                    String base64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+
+                    String prompt = "Você é um analista quantitativo de opções binárias. "
+                            + "Analise a imagem recortada do gráfico (lado direito, últimas velas). "
+                            + "Timeframe: " + timeframeAtual + ". "
+                            + "Identifique padrão de vela, suporte/resistência próximo, fluxo e tendência. "
+                            + "Responda SOMENTE com JSON válido: "
+                            + "{\"sinal\":\"COMPRA\"|\"VENDA\"|\"AGUARDAR\","
+                            + "\"forca\":\"FORTE\"|\"FRACO\","
+                            + "\"motivo\":\"curto\","
+                            + "\"nivel_chave\":\"suporte\"|\"resistencia\"|\"nenhum\","
+                            + "\"fluxo\":\"comprador\"|\"vendedor\"|\"neutro\","
+                            + "\"confianca\":0-100}. "
+                            + "Se não houver confluência clara, retorne AGUARDAR/FRACO.";
+
+                    JSONObject body = new JSONObject();
+                    JSONArray contents = new JSONArray();
+                    JSONObject content = new JSONObject();
+                    JSONArray parts = new JSONArray();
+
+                    JSONObject textPart = new JSONObject();
+                    textPart.put("text", prompt);
+                    parts.put(textPart);
+
+                    JSONObject inline = new JSONObject();
+                    inline.put("mime_type", "image/jpeg");
+                    inline.put("data", base64);
+                    JSONObject imagePart = new JSONObject();
+                    imagePart.put("inline_data", inline);
+                    parts.put(imagePart);
+
+                    content.put("parts", parts);
+                    contents.put(content);
+                    body.put("contents", contents);
+
+                    URL url = new URL(GEMINI_ENDPOINT + "?key=" + apiKey);
+                    HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                    conn.setRequestMethod("POST");
+                    conn.setRequestProperty("Content-Type", "application/json");
+                    conn.setDoOutput(true);
+                    conn.setConnectTimeout(20000);
+                    conn.setReadTimeout(30000);
+
+                    OutputStream os = conn.getOutputStream();
+                    os.write(body.toString().getBytes("UTF-8"));
+                    os.flush();
+                    os.close();
+
+                    int code = conn.getResponseCode();
+                    if (code == 429) {
+                        iaBloqueadaAte = System.currentTimeMillis() + 45000;
+                        atualizarIA("IA: Pausa Cota (429)", 0);
+                        return;
+                    }
+
+                    if (code != 200) {
+                        atualizarIA("Erro IA (" + code + ")", 0);
+                        return;
+                    }
+
+                    BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+                    StringBuilder sb = new StringBuilder();
+                    String line;
+                    while ((line = br.readLine()) != null) sb.append(line);
+                    br.close();
+
+                    String text = new JSONObject(sb.toString())
+                            .getJSONArray("candidates")
+                            .getJSONObject(0)
+                            .getJSONObject("content")
+                            .getJSONArray("parts")
+                            .getJSONObject(0)
+                            .getString("text");
+
+                    text = text.replace("```json", "").replace("```", "").trim();
+                    JSONObject obj = new JSONObject(text);
+
+                    String sinal = obj.optString("sinal", "AGUARDAR");
+                    String forca = obj.optString("forca", "FRACO");
+                    String fluxo = obj.optString("fluxo", "neutro");
+                    String nivel = obj.optString("nivel_chave", "nenhum");
+                    int conf = obj.optInt("confianca", 0);
+
+                    if ("AGUARDAR".equalsIgnoreCase(sinal)) {
+                        atualizarStatus("AGUARDAR", Color.GRAY);
+                        atualizarIA("IA: neutro (" + conf + "%)", conf);
+                        return;
+                    }
+
+                    int pontos = 0;
+                    if ("FORTE".equalsIgnoreCase(forca)) pontos += 2;
+                    if (("COMPRA".equalsIgnoreCase(sinal) && "comprador".equalsIgnoreCase(fluxo))
+                            || ("VENDA".equalsIgnoreCase(sinal) && "vendedor".equalsIgnoreCase(fluxo))) pontos += 1;
+                    if (!"nenhum".equalsIgnoreCase(nivel)) pontos += 1;
+                    if (conf >= 70) pontos += 1;
+
+                    boolean forteFinal = pontos >= 5;
+                    String direcao = "COMPRA".equalsIgnoreCase(sinal) ? "COMPRA" : "VENDA";
+                    String texto = direcao + (forteFinal ? " FORTE" : " FRACO");
+                    int cor = "COMPRA".equalsIgnoreCase(sinal)
+                            ? (forteFinal ? Color.parseColor("#00FF88") : Color.parseColor("#88FF88"))
+                            : (forteFinal ? Color.parseColor("#FF4444") : Color.parseColor("#FF8888"));
+
+                    sinalAtivoTexto = texto;
+                    sinalAtivoCor = cor;
+                    sinalAtivoAte = System.currentTimeMillis() + 10000;
+
+                    atualizarStatus(texto, cor);
+                    atualizarIA("IA: " + direcao + " (" + conf + "%)", conf);
+                } catch (Exception e) {
+                    atualizarIA("Falha IA", 0);
+                } finally {
+                    iaEmExecucao = false;
+                }
+            }
+        }).start();
+    }
+
+    @Override
+    public void onDestroy() {
+        liberarCaptura();
+        if (windowManager != null && rootView != null) {
+            try { windowManager.removeView(rootView); } catch (Exception ignored) {}
+        }
+        if (captureThread != null) captureThread.quitSafely();
+        super.onDestroy();
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
 }
-
-data class SignalResult(
-    val sinal: String,
-    val forca: String,
-    val confianca: Int,
-    val fluxo: String,
-    val nivelChave: String
-)
