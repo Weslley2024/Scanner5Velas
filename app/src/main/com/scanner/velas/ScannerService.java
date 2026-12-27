@@ -50,7 +50,7 @@ import java.util.TimeZone;
 public class ScannerService extends Service {
 
     // ⚠️ COLE AQUI SUA NOVA CHAVE DO GEMINI
-    private static final String FALLBACK_API_KEY = "COLE_SUA_CHAVE_AQUI";
+    private static final String FALLBACK_API_KEY = "AQ.Ab8RN6KKI9NqUlopBw76BReVn988p9XGq8tYXVjPjQOeZXkYzQ";
 
     private static final String GEMINI_ENDPOINT =
             "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-lite:generateContent";
