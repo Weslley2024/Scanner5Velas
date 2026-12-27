@@ -49,8 +49,8 @@ import java.util.TimeZone;
 
 public class ScannerService extends Service {
 
-    // ⚠️ COLE AQUI SUA NOVA CHAVE DO GEMINI (gerada no Google AI Studio)
-    private static final String FALLBACK_API_KEY = "AQ.Ab8RN6LtPptYcyOr5C4kEqzs93A9oxIfhCps1ZeQnBcpG9yKSg";
+    // ⚠️ COLE AQUI SUA NOVA CHAVE DO GEMINI
+    private static final String FALLBACK_API_KEY = "COLE_SUA_CHAVE_AQUI";
 
     private static final String GEMINI_ENDPOINT =
             "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-lite:generateContent";
@@ -75,7 +75,6 @@ public class ScannerService extends Service {
     private TextView txtTimer;
     private TextView txtIA;
     private ProgressBar barraForca;
-    private Button btnMinimizar;
     private LinearLayout corpo;
 
     private int wins = 0;
@@ -114,7 +113,14 @@ public class ScannerService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        iniciarNotificacao();
+        criarCanalNotificacao();
+
+        Notification notifGenerica = new Notification.Builder(this, CHANNEL_ID)
+                .setContentTitle("Scanner5Velas")
+                .setContentText("Iniciando...")
+                .setSmallIcon(android.R.drawable.ic_menu_compass)
+                .build();
+        startForeground(1, notifGenerica);
 
         if (rootView == null) {
             construirPainelFlutuante();
@@ -129,6 +135,9 @@ public class ScannerService extends Service {
                     MediaProjectionManager mpm = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
                     if (mpm != null) {
                         mediaProjection = mpm.getMediaProjection(resultCode, data);
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            startForeground(1, notifGenerica, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+                        }
                         configurarCapturaTela();
                     }
                 } catch (Exception e) {
@@ -140,7 +149,7 @@ public class ScannerService extends Service {
         return START_STICKY;
     }
 
-    private void iniciarNotificacao() {
+    private void criarCanalNotificacao() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                     CHANNEL_ID,
@@ -149,22 +158,6 @@ public class ScannerService extends Service {
             );
             NotificationManager manager = getSystemService(NotificationManager.class);
             if (manager != null) manager.createNotificationChannel(channel);
-        }
-
-        Notification.Builder builder = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                ? new Notification.Builder(this, CHANNEL_ID)
-                : new Notification.Builder(this);
-
-        Notification notif = builder
-                .setContentTitle("Scanner5Velas ativo")
-                .setContentText("Analisando gráfico...")
-                .setSmallIcon(android.R.drawable.ic_menu_compass)
-                .build();
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(1, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
-        } else {
-            startForeground(1, notif);
         }
     }
 
@@ -214,7 +207,6 @@ public class ScannerService extends Service {
         bg.setStroke(2, Color.parseColor("#00FF88"));
         rootView.setBackground(bg);
 
-        // Cabeçalho
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -243,7 +235,6 @@ public class ScannerService extends Service {
 
         rootView.addView(header);
 
-        // Placar
         TextView txtPlacar = new TextView(this);
         txtPlacar.setText("WINS " + wins + " | LOSSES " + losses);
         txtPlacar.setTextColor(Color.parseColor("#00FF88"));
@@ -251,7 +242,6 @@ public class ScannerService extends Service {
         txtPlacar.setTypeface(Typeface.DEFAULT_BOLD);
         rootView.addView(txtPlacar);
 
-        // Corpo
         corpo = new LinearLayout(this);
         corpo.setOrientation(LinearLayout.VERTICAL);
 
@@ -281,7 +271,6 @@ public class ScannerService extends Service {
 
         rootView.addView(corpo);
 
-        // Arrastar
         rootView.setOnTouchListener(new View.OnTouchListener() {
             float dx, dy;
             @Override
