@@ -24,18 +24,25 @@ class ScannerService : Service() {
     private lateinit var virtualDisplay: VirtualDisplay
     private lateinit var imageReader: ImageReader
     private lateinit var tvSignal: TextView
+    private lateinit var windowManager: WindowManager
     private var timeframe = "M1"
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val notification = NotificationCompat.Builder(this, "scanner")
+        createNotificationChannel()
+
+        val notification = NotificationCompat.Builder(this, "scanner_channel")
             .setContentTitle("Scanner ativo")
             .setContentText("Analisando gráfico...")
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .build()
 
-        startForeground(1, notification,
-            android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(1, notification,
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        } else {
+            startForeground(1, notification)
+        }
 
         val resultCode = intent?.getIntExtra("resultCode", 0) ?: 0
         val data = intent?.getParcelableExtra<Intent>("data")
@@ -58,8 +65,20 @@ class ScannerService : Service() {
         return START_STICKY
     }
 
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                "scanner_channel",
+                "Scanner",
+                NotificationManager.IMPORTANCE_LOW
+            )
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(channel)
+        }
+    }
+
     private fun showOverlay() {
-        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val params = WindowManager.LayoutParams().apply {
             type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -81,7 +100,7 @@ class ScannerService : Service() {
             setBackgroundColor(0xCC000000.toInt())
             setPadding(24, 12, 24, 12)
         }
-        wm.addView(tvSignal, params)
+        windowManager.addView(tvSignal, params)
     }
 
     private fun startScanLoop() {
@@ -162,9 +181,9 @@ class ScannerService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
-        virtualDisplay.release()
-        imageReader.close()
-        mediaProjection.stop()
+        if (::virtualDisplay.isInitialized) virtualDisplay.release()
+        if (::imageReader.isInitialized) imageReader.close()
+        if (::mediaProjection.isInitialized) mediaProjection.stop()
         super.onDestroy()
     }
 
