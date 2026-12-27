@@ -1,6 +1,7 @@
 package com.wesley.scanner5velas
 
 import android.app.*
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
@@ -11,12 +12,21 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
+import android.util.Base64
 import android.view.*
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.*
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.util.Calendar
 import java.util.TimeZone
+import java.util.concurrent.TimeUnit
 
 class ScannerService : Service() {
 
@@ -26,23 +36,42 @@ class ScannerService : Service() {
     private lateinit var tvSignal: TextView
     private lateinit var windowManager: WindowManager
     private var timeframe = "M1"
+    private var apiKey = ""
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .build()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createNotificationChannel()
 
+        val pendingIntent = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
         val notification = NotificationCompat.Builder(this, "scanner_channel")
-            .setContentTitle("Scanner ativo")
+            .setContentTitle("Scanner5Velas ativo")
             .setContentText("Analisando gráfico...")
             .setSmallIcon(android.R.drawable.ic_menu_camera)
+            .setContentIntent(pendingIntent)
             .build()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(1, notification,
-                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            startForeground(
+                1,
+                notification,
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            )
         } else {
             startForeground(1, notification)
         }
+
+        val prefs = getSharedPreferences("scanner", Context.MODE_PRIVATE)
+        timeframe = prefs.getString("timeframe", "M1") ?: "M1"
+        apiKey = prefs.getString("api_key", "") ?: ""
 
         val resultCode = intent?.getIntExtra("resultCode", 0) ?: 0
         val data = intent?.getParcelableExtra<Intent>("data")
@@ -116,7 +145,7 @@ class ScannerService : Service() {
                     }
                 } else {
                     withContext(Dispatchers.Main) {
-                        tvSignal.text = "SCANNING"
+                        tvSignal.text = "SCANNING (${restante}s)"
                         tvSignal.setTextColor(0xFFFFFFFF.toInt())
                     }
                 }
@@ -161,7 +190,74 @@ class ScannerService : Service() {
     }
 
     private suspend fun callAI(roi: Bitmap, tf: String): SignalResult {
-        return SignalResult("AGUARDAR", "FRACO", 0, "neutro", "nenhum")
+        if (apiKey.isBlank()) {
+            return SignalResult("AGUARDAR", "FRACO", 0, "neutro", "nenhum")
+        }
+
+        return try {
+            val baos = ByteArrayOutputStream()
+            roi.compress(Bitmap.CompressFormat.JPEG, 80, baos)
+            val base64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+
+            val prompt = """
+                Você é um analista quantitativo de opções binárias.
+                Analise a imagem recortada do gráfico (lado direito, últimas velas).
+                Timeframe: $tf.
+                Identifique padrão de vela, suporte/resistência próximo, fluxo e tendência.
+                Responda SOMENTE com JSON válido:
+                {
+                  "sinal": "COMPRA" | "VENDA" | "AGUARDAR",
+                  "forca": "FORTE" | "FRACO",
+                  "expiracao_sugerida": "10s" | "1 vela" | "2 velas",
+                  "motivo": "curto",
+                  "nivel_chave": "suporte" | "resistencia" | "nenhum",
+                  "fluxo": "comprador" | "vendedor" | "neutro",
+                  "confianca": 0-100
+                }
+                Se não houver confluência clara, retorne AGUARDAR/FRACO.
+            """.trimIndent()
+
+            val jsonBody = JSONObject().apply {
+                put("contents", JSONArray().put(JSONObject().apply {
+                    put("parts", JSONArray().apply {
+                        put(JSONObject().put("text", prompt))
+                        put(JSONObject().put("inline_data", JSONObject().apply {
+                            put("mime_type", "image/jpeg")
+                            put("data", base64)
+                        }))
+                    })
+                }))
+            }
+
+            val request = Request.Builder()
+                .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$apiKey")
+                .post(jsonBody.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+
+            val response = httpClient.newCall(request).execute()
+            val body = response.body?.string() ?: ""
+
+            val text = JSONObject(body)
+                .getJSONArray("candidates")
+                .getJSONObject(0)
+                .getJSONObject("content")
+                .getJSONArray("parts")
+                .getJSONObject(0)
+                .getString("text")
+
+            val clean = text.replace("```json", "").replace("```", "").trim()
+            val obj = JSONObject(clean)
+
+            SignalResult(
+                sinal = obj.optString("sinal", "AGUARDAR"),
+                forca = obj.optString("forca", "FRACO"),
+                confianca = obj.optInt("confianca", 0),
+                fluxo = obj.optString("fluxo", "neutro"),
+                nivelChave = obj.optString("nivel_chave", "nenhum")
+            )
+        } catch (e: Exception) {
+            SignalResult("AGUARDAR", "FRACO", 0, "neutro", "nenhum")
+        }
     }
 
     private fun finalDecision(ia: SignalResult): String {
@@ -184,6 +280,9 @@ class ScannerService : Service() {
         if (::virtualDisplay.isInitialized) virtualDisplay.release()
         if (::imageReader.isInitialized) imageReader.close()
         if (::mediaProjection.isInitialized) mediaProjection.stop()
+        if (::windowManager.isInitialized && ::tvSignal.isInitialized) {
+            try { windowManager.removeView(tvSignal) } catch (_: Exception) {}
+        }
         super.onDestroy()
     }
 
